@@ -1,5 +1,7 @@
 # Validação do Componente UploadCard - Sprint 2
 
+> **Registro histórico da Sprint 2 (maio de 2026).** O componente foi refatorado depois disso. Para o comportamento atual, veja o `README.md` desta pasta e `../COMPONENTS.md`.
+
 ## Resumo Executivo
 
 O componente **UploadCard** foi implementado com sucesso em `frontend/src/components/UploadCard/UploadCard.tsx` e atende a **100% dos critérios de aceitação** especificados na task.

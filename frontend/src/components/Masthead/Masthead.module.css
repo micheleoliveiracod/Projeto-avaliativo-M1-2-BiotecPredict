@@ -3,7 +3,7 @@
    por extenso, nunca dentro dos cards de trabalho. Usada no topo das
    páginas de Upload e Dashboard. */
 .masthead {
-  background: #161826;
+  background: var(--brand-band);
   border-radius: var(--radius);
   padding: 28px 32px;
   margin-bottom: 2rem;

@@ -1,5 +1,7 @@
 # Dashboard Component - Implementation Summary
 
+> **Registro histórico da Sprint 2 (maio de 2026).** O componente foi refatorado depois disso. Para o comportamento atual, veja o `README.md` desta pasta e `../COMPONENTS.md`.
+
 ## Task: Task 11 - Criar componente Dashboard principal
 
 **Sprint:** Sprint 2 Wave 2 (Dashboard Unificado)  

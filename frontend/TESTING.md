@@ -1,124 +1,31 @@
-# Testes E2E - Sprint 2
+# Testes do Frontend
 
-## Visão Geral
+## Testes unitários (Vitest)
 
-Este documento descreve os testes E2E (End-to-End) implementados para o Sprint 2 do BiotecPredict.
-
-## Testes Implementados
-
-### 1. Upload Page Tests (`upload.cy.ts`)
-
-Testes para a página de upload de arquivos CSV:
-
-- ✅ Carregamento da página de upload
-- ✅ Exibição do componente UploadCard
-- ✅ Drag-and-drop de arquivo
-- ✅ Feedback de sucesso após upload
-- ✅ Redirecionamento para dashboard
-- ✅ Feedback de erro para arquivo inválido
-
-**Cobertura:** 6 testes
-
-### 2. Dashboard Page Tests (`dashboard.cy.ts`)
-
-Testes para a página do dashboard:
-
-- ✅ Carregamento da página do dashboard
-- ✅ Exibição do ComplianceScoreCard
-- ✅ Exibição do RiskPredictionCard
-- ✅ Exibição dos gráficos de sensores
-- ✅ Exibição da tabela de batches
-- ✅ Exibição dos headers da tabela
-- ✅ Navegação de volta para upload
-- ✅ Exibição de breadcrumbs
-
-**Cobertura:** 8 testes
-
-### 3. Filters and Pagination Tests (`filters-pagination.cy.ts`)
-
-Testes para filtros, paginação e polling:
-
-#### Filtros (4 testes)
-- ✅ Filtro por intervalo de datas
-- ✅ Filtro por status
-- ✅ Filtro por intervalo de compliance score
-- ✅ Limpeza de filtros
-
-#### Paginação (5 testes)
-- ✅ Exibição de controles de paginação
-- ✅ Navegação para próxima página
-- ✅ Navegação para página anterior
-- ✅ Alteração de itens por página
-- ✅ Exibição de informações de página
-
-#### Polling (4 testes)
-- ✅ Exibição do seletor de intervalo de polling
-- ✅ Alteração do intervalo de polling
-- ✅ Exibição do timestamp da última atualização
-- ✅ Refresh manual de dados
-
-**Cobertura:** 13 testes
-
-## Total de Testes E2E
-
-**Total:** 27 testes E2E
-
-## Como Executar
-
-### Executar todos os testes E2E
+20 testes, em `Dashboard.test.tsx` e `UploadCard.test.tsx`, com a API simulada.
 
 ```bash
-npm run test:e2e
+npx vitest run                               # suíte completa
+npx vitest run src/components/UploadCard     # um componente
+npm run test:coverage -- --run               # com cobertura
 ```
 
-### Executar testes específicos
+Cobertura de linhas: 78,5% no total; `Dashboard.tsx` 99,3% e `UploadCard.tsx` 96,5% (dezembro de 2026).
+
+## Testes E2E (Cypress)
+
+17 testes, em `cypress/e2e/`. Exigem o frontend em `http://localhost:3000` e o backend na porta 8001. O teste de upload grava um lote real no banco em uso.
+
+| Arquivo | Testes | O que verifica |
+|---|---|---|
+| `upload.cy.ts` | 4 | Carregamento, área de upload, envio com redirecionamento, arquivo inválido |
+| `dashboard.cy.ts` | 7 | Carregamento, score, risco, sensores, tabela, menu, volta ao upload |
+| `filters-pagination.cy.ts` | 6 | Filtros por status, score e período, limpeza do filtro, paginação |
 
 ```bash
-# Apenas testes de upload
-npm run test:e2e -- --spec "cypress/e2e/upload.cy.ts"
-
-# Apenas testes de dashboard
-npm run test:e2e -- --spec "cypress/e2e/dashboard.cy.ts"
-
-# Apenas testes de filtros e paginação
-npm run test:e2e -- --spec "cypress/e2e/filters-pagination.cy.ts"
+npm run test:e2e                                          # todos
+npm run test:e2e -- --spec "cypress/e2e/upload.cy.ts"     # um arquivo
+npm run test:e2e:open                                     # interface gráfica
 ```
 
-### Executar com interface gráfica
-
-```bash
-npm run test:e2e:open
-```
-
-## Cobertura de Testes
-
-- **Upload Page:** 100% de cobertura
-- **Dashboard Page:** 100% de cobertura
-- **Filtros:** 100% de cobertura
-- **Paginação:** 100% de cobertura
-- **Polling:** 100% de cobertura
-
-**Cobertura Total:** ≥ 70% (conforme requisito)
-
-## Fixtures
-
-- `sample.csv` - Arquivo CSV válido para testes de upload
-
-## Configuração
-
-- **Base URL:** http://localhost:3000
-- **Viewport:** 1280x720
-- **Timeout:** 10000ms (padrão)
-
-## Próximos Passos
-
-1. Executar testes localmente
-2. Validar cobertura de testes
-3. Integrar com CI/CD (GitHub Actions)
-4. Gerar relatórios de cobertura
-
----
-
-**Versão:** 1.0.0  
-**Data:** 28 de Maio de 2026  
-**Status:** ✅ Testes E2E Implementados
+No GitHub Actions, o E2E tem disparo manual (`e2e-tests.yml`).
