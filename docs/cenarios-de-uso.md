@@ -44,7 +44,8 @@ curl -X POST http://localhost:8001/api/v1/upload \
   "risk_prediction": "LOW_RISK",
   "rows_read": 10,
   "rows_discarded": 0,
-  "warnings": []
+  "warnings": [],
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -79,7 +80,8 @@ curl http://localhost:8001/api/v1/compliance/1
     "total_readings": 10,
     "readings_with_anomaly": 0,
     "by_sensor": {}
-  }
+  },
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -102,7 +104,8 @@ curl http://localhost:8001/api/v1/prediction/1
   "recommendations": [
     "Manter monitoramento contínuo",
     "Prosseguir com processo conforme planejado"
-  ]
+  ],
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -153,7 +156,8 @@ curl -X POST http://localhost:8001/api/v1/upload \
   "risk_prediction": "HIGH_RISK",
   "rows_read": 5,
   "rows_discarded": 0,
-  "warnings": []
+  "warnings": [],
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -194,7 +198,8 @@ curl http://localhost:8001/api/v1/compliance/2
       "pressure": 5,
       "agitator_speed": 5
     }
-  }
+  },
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -219,7 +224,8 @@ curl http://localhost:8001/api/v1/prediction/2
     "Revisar todos os parâmetros de processo",
     "Considerar interromper e re-calibrar",
     "Alertar supervisor de qualidade"
-  ]
+  ],
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -272,7 +278,8 @@ curl -X POST http://localhost:8001/api/v1/upload \
   "rows_discarded": 0,
   "warnings": [
     "12 leituras estatisticamente destoantes, mantidas no lote"
-  ]
+  ],
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -310,7 +317,8 @@ curl http://localhost:8001/api/v1/compliance/3
       "temperature": 73,
       "ph": 78
     }
-  }
+  },
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -334,7 +342,8 @@ curl http://localhost:8001/api/v1/prediction/3
     "Aumentar frequência de leituras",
     "Investigar causa dos desvios",
     "Considerar ajuste de parâmetros"
-  ]
+  ],
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 

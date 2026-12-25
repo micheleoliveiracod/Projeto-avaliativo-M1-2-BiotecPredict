@@ -32,6 +32,7 @@ export interface Prediction {
 
 export interface DashboardData {
   batches: Batch[]
+  batch: Batch | null // lote a que os indicadores se referem
   compliance: Compliance | null
   prediction: Prediction | null
   error: string | null
@@ -55,22 +56,24 @@ const fetchAllBatches = async (): Promise<Batch[]> => {
   return batches
 }
 
-/** Carrega o histórico e os indicadores do lote concluído mais recente. */
-export const fetchDashboard = async (): Promise<DashboardData> => {
+/** Carrega o histórico e os indicadores do lote escolhido ou, sem escolha, do concluído mais recente. */
+export const fetchDashboard = async (batchId: number | null = null): Promise<DashboardData> => {
   const batches = await fetchAllBatches()
-  const latest = batches.find((batch) => batch.status === 'COMPLETED')
-  if (!latest) return { batches, compliance: null, prediction: null, error: null }
+  const batch =
+    batches.find(({ id }) => id === batchId) ?? batches.find(({ status }) => status === 'COMPLETED') ?? null
+  if (!batch) return { batches, batch, compliance: null, prediction: null, error: null }
 
   const [compliance, prediction] = await Promise.allSettled([
-    getJson<Compliance>(`/compliance/${latest.id}`),
-    getJson<Prediction>(`/prediction/${latest.id}`),
+    getJson<Compliance>(`/compliance/${batch.id}`),
+    getJson<Prediction>(`/prediction/${batch.id}`),
   ])
   const failed = compliance.status === 'rejected' || prediction.status === 'rejected'
 
   return {
     batches,
+    batch,
     compliance: compliance.status === 'fulfilled' ? compliance.value : null,
     prediction: prediction.status === 'fulfilled' ? prediction.value : null,
-    error: failed ? `Não foi possível carregar todos os indicadores do lote ${latest.id}.` : null,
+    error: failed ? `Não foi possível carregar todos os indicadores do lote ${batch.id}.` : null,
   }
 }

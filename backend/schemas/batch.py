@@ -7,6 +7,11 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
 
 from backend.sensors import SENSOR_RANGES
 
+DISCLAIMER = (
+    "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. "
+    "A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
+)
+
 # O banco grava UTC sem fuso; a API sempre informa o fuso.
 UTCDatetime = Annotated[datetime, AfterValidator(lambda value: value if value.tzinfo else value.replace(tzinfo=timezone.utc))]
 
@@ -29,6 +34,7 @@ class UploadResponse(BatchResponse):
     rows_read: int
     rows_discarded: int
     warnings: List[str]
+    disclaimer: str = DISCLAIMER
 
 
 class SensorReadingResponse(BaseModel):

@@ -316,9 +316,9 @@ Documentação do projeto.
 
 ---
 
-## Pipeline ETL Distribuído
+## Pipeline ETL em Camadas
 
-O BiotecPredict implementa um **pipeline ETL distribuído** seguindo o padrão de **Clean Architecture**:
+O BiotecPredict implementa um **pipeline ETL em camadas** seguindo o padrão de **Clean Architecture**:
 
 | Etapa | Componente | Responsabilidade | Localização |
 |---|---|---|---|

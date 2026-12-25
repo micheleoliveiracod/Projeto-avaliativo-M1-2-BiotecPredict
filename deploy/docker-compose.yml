@@ -25,7 +25,7 @@ services:
       dockerfile: deploy/Dockerfile.frontend
     container_name: biotecpredict-frontend
     ports:
-      - "80:80"
+      - "127.0.0.1:80:80"  # sem autenticação: não expor à rede
     depends_on:
       backend:
         condition: service_healthy

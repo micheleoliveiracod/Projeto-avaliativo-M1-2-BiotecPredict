@@ -421,6 +421,26 @@ class TestPrediction:
         assert elapsed < 1.0, f"Predição demorou {elapsed:.3f}s (esperado < 1s)"
 
 
+# ── Disclaimer (.specs/compliance.md) ─────────────────────────────────────────
+
+
+class TestDisclaimer:
+    def test_disclaimer_complete_in_every_analysis(self, client):
+        upload = _upload(client, VALID_CSV).json()
+        reading = {"temperature": 25, "ph": 7, "dissolved_oxygen": 85, "pressure": 5, "agitator_speed": 260}
+        responses = [
+            upload,
+            client.get(f"/api/v1/compliance/{upload['id']}").json(),
+            client.get(f"/api/v1/prediction/{upload['id']}").json(),
+            client.post("/api/v1/predict", json=reading).json(),
+        ]
+        expected = (
+            "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. "
+            "A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
+        )
+        assert [data["disclaimer"] for data in responses] == [expected] * 4
+
+
 # ── ML Direto (POST /predict) ─────────────────────────────────────────────────
 
 

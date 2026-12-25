@@ -12,20 +12,6 @@ describe('Filters and Pagination E2E Tests', () => {
   });
 
   describe('Filters', () => {
-    it('should filter by status', () => {
-      cy.get('#status-filter').select('COMPLETED');
-      cy.get('#status-filter').should('have.value', 'COMPLETED');
-
-      cy.get('.table-container').should('be.visible');
-      cy.get('body').then(($body) => {
-        if ($body.find('table.batch-table tbody tr').length > 0) {
-          cy.get('table.batch-table tbody tr').each(($row) => {
-            cy.wrap($row).find('.status-badge').should('contain.text', 'COMPLETED');
-          });
-        }
-      });
-    });
-
     it('should filter by compliance score range', () => {
       cy.get('#score-filter').select('ACCEPTABLE');
       cy.get('#score-filter').should('have.value', 'ACCEPTABLE');
@@ -38,10 +24,10 @@ describe('Filters and Pagination E2E Tests', () => {
       cy.get('.table-container').should('be.visible');
     });
 
-    it('should reset status filter back to all', () => {
-      cy.get('#status-filter').select('COMPLETED');
-      cy.get('#status-filter').select('all');
-      cy.get('#status-filter').should('have.value', 'all');
+    it('should reset score filter back to all', () => {
+      cy.get('#score-filter').select('ACCEPTABLE');
+      cy.get('#score-filter').select('all');
+      cy.get('#score-filter').should('have.value', 'all');
     });
   });
 

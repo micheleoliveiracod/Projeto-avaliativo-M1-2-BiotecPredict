@@ -6,7 +6,7 @@ info:
 
     Permite upload de dados de sensores via CSV, análise de compliance GMP,
     predição de risco (LOW_RISK / MEDIUM_RISK / HIGH_RISK) e consulta de leituras por batch.
-  version: 0.1.0
+  version: 1.1.0
   contact:
     name: Michele Oliveira
 
@@ -314,7 +314,7 @@ paths:
               example:
                 status: ok
                 service: BiotecPredict
-                version: 0.1.0
+                version: 1.1.0
 
   /:
     get:
@@ -328,7 +328,7 @@ paths:
             application/json:
               example:
                 message: BiotecPredict API
-                version: 0.1.0
+                version: 1.1.0
                 docs: /docs
                 redoc: /redoc
 
@@ -375,11 +375,16 @@ components:
           enum: [LOW_RISK, MEDIUM_RISK, HIGH_RISK]
           nullable: true
 
+    Disclaimer:
+      type: string
+      description: Aviso obrigatório em toda análise
+      example: "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
+
     UploadResponse:
       allOf:
         - $ref: "#/components/schemas/BatchResponse"
         - type: object
-          required: [rows_read, rows_discarded, warnings]
+          required: [rows_read, rows_discarded, warnings, disclaimer]
           properties:
             rows_read:
               type: integer
@@ -392,6 +397,8 @@ components:
               maxItems: 20
               items:
                 type: string
+            disclaimer:
+              $ref: "#/components/schemas/Disclaimer"
 
     SensorInput:
       type: object
@@ -520,6 +527,8 @@ components:
               type: object
               additionalProperties:
                 type: integer
+        disclaimer:
+          $ref: "#/components/schemas/Disclaimer"
 
     PredictionResult:
       type: object
@@ -539,6 +548,8 @@ components:
           type: array
           items:
             type: string
+        disclaimer:
+          $ref: "#/components/schemas/Disclaimer"
 
     PredictionResponse:
       allOf:

@@ -4,7 +4,7 @@
 **Versão**: 1.1.0  
 **Data**: Dezembro de 2026  
 **Autora**: Michele Oliveira  
-**Status**: Beta
+**Status**: MVP concluído
 
 ---
 
@@ -44,7 +44,7 @@ Uma aplicação web que:
 |---|---|---|
 | Operador de Manufatura | Faz upload dos dados do turno | Saber rapidamente se o batch está OK |
 | Engenheiro de Qualidade | Analisa conformidade de processo | Score detalhado + rastreabilidade |
-| Gestor de Produção | Acompanha performance geral | Dashboard agregado de batches |
+| Gestor de Produção | Acompanha performance geral | Histórico de lotes com score e risco |
 | Cientista de Dados | Mantém o modelo ML | Variáveis, classes e importância do modelo |
 
 ---
@@ -57,7 +57,7 @@ Uma aplicação web que:
 - Processamento e validação de dados
 - Cálculo de Manufacturing Compliance Score
 - Predição de risco com RandomForest (LOW/MEDIUM/HIGH RISK)
-- Dashboard com o último lote concluído e o histórico de lotes
+- Dashboard com os indicadores do último lote ou de qualquer outro, e o histórico de lotes
 - API REST documentada (Swagger)
 - Testes automatizados (pytest, Vitest, Cypress e Postman)
 - CI/CD com GitHub Actions
@@ -79,7 +79,7 @@ Uma aplicação web que:
 - **Ator**: Operador
 - **Descrição**: O usuário faz upload de um arquivo CSV contendo dados de sensores do batch
 - **Critérios de aceitação**:
-  - Aceita somente arquivos `.csv`
+  - A tela aceita somente arquivos `.csv`; a API valida o conteúdo, não a extensão
   - Valida presença das colunas obrigatórias: `temperature`, `pH`, `dissolved_oxygen`, `pressure`, `agitator_speed`
   - Aceita nomes alternativos de coluna, UTF-8 ou cp1252 e o formato do Excel em português (`;` e vírgula decimal)
   - Limite de 10 MB (HTTP 413 acima disso)
@@ -146,9 +146,10 @@ Uma aplicação web que:
 - **Descrição**: Interface web com visualização de resultados
 - **Componentes**:
   - Tabela de batches com status, data, compliance score e risco
-  - Cards do último lote concluído: compliance score, risco e confiança
+  - Cards do lote em exibição (por padrão, o último concluído): compliance score, risco e confiança
+  - Detalhes de qualquer lote pelo botão "Ver detalhes" do histórico
   - Card por sensor com média, faixas e alerta quando mais de 10% das leituras saem da faixa aceitável
-  - Filtros por status, score e período, com paginação de 10 lotes
+  - Filtros por score e período, com paginação de 10 lotes
   - Atualização automática a cada 30 segundos
   - Disclaimer sempre visível
 
@@ -176,6 +177,8 @@ Todos os endpoints disponíveis:
 
 ### Performance
 
+Metas para lotes de até 10.000 leituras. Arquivos maiores, até 10 MB, são aceitos e demoram mais: cerca de 9 segundos para 320.000 leituras.
+
 | Operação | SLA |
 |---|---|
 | Upload + processamento de CSV | < 5 segundos |
@@ -193,7 +196,7 @@ Todos os endpoints disponíveis:
 - Validação rigorosa de entrada em todos os endpoints (Pydantic)
 - Proteção contra SQL Injection via ORM (SQLAlchemy)
 - Limite de 10 MB no navegador, no nginx e na API; o nome do arquivo enviado não é usado nem gravado
-- Sem autenticação nem rate limiting nesta versão: uso local
+- Sem autenticação nem rate limiting nesta versão: uso local, com interface e API acessíveis apenas em localhost
 
 ### Manutenibilidade
 
@@ -274,8 +277,8 @@ A classificação (`ACCEPTABLE`, `WARNING`, `CRITICAL`) não é coluna: é recal
 | US-02 | Operador | ver o compliance score imediatamente | saber se o processo está dentro das especificações |
 | US-03 | Operador | ver a predição de risco | levar o caso à Supervisão, que decide sobre o lote |
 | US-04 | Engenheiro de QA | ver o histórico de batches | rastrear tendências de qualidade |
-| US-05 | Engenheiro de QA | filtrar batches por status | focar nos batches CRITICAL |
-| US-06 | Gestor | ver KPIs no dashboard | acompanhar a performance geral da produção |
+| US-05 | Engenheiro de QA | filtrar batches por classificação e abrir seus detalhes | focar nos batches CRITICAL |
+| US-06 | Gestor | ver o score e o risco de cada lote no histórico | acompanhar os lotes produzidos |
 | US-07 | Cientista de Dados | consultar as informações do modelo | entender quais variáveis ele usa |
 
 ---

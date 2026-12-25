@@ -2,7 +2,7 @@
 
 ## Visão do Produto
 
-Plataforma SaaS end-to-end que monitora processos de manufatura biofarmacêutica utilizando dados industriais de sensores e machine learning. O sistema calcula um Manufacturing Compliance Score baseado em regras determinísticas e prevê riscos de desvios de processo, auxiliando operadores na tomada de decisão.
+Aplicação web de uso local que avalia processos de manufatura biofarmacêutica utilizando dados industriais de sensores e machine learning. O sistema calcula um Manufacturing Compliance Score baseado em regras determinísticas e prevê riscos de desvios de processo, auxiliando operadores na tomada de decisão.
 
 > ⚠️ O produto **não substitui a supervisão humana**. As análises são informativas e baseadas em dados históricos. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação.
 
@@ -29,7 +29,7 @@ Uma plataforma que:
 - Utiliza machine learning para predição de risco
 - Sinaliza desvios por sensor no dashboard
 - Fornece dashboard intuitivo com visualizações
-- Mantém histórico completo para auditoria
+- Mantém o histórico de lotes e leituras, com os detalhes de cada lote
 
 ---
 
@@ -48,7 +48,7 @@ Uma plataforma que:
 - Detectar desvios de especificação automaticamente
 - Prever riscos de falha de processo
 - Reduzir tempo de análise de dados
-- Melhorar rastreabilidade e conformidade regulatória
+- Melhorar a rastreabilidade dos lotes
 
 ---
 
@@ -141,7 +141,9 @@ Para cada batch processado, o sistema retorna:
 
 ## Fonte de Dados
 
-**Dataset:** [Big Data – Biopharmaceutical Manufacturing (Kaggle)](https://www.kaggle.com/datasets/stephengoldie/big-databiopharmaceutical-manufacturing)
+Os dados do projeto são sintéticos, gerados com base nas variáveis de um dataset público.
+
+**Dataset de referência:** [Big Data – Biopharmaceutical Manufacturing (Kaggle)](https://www.kaggle.com/datasets/stephengoldie/big-databiopharmaceutical-manufacturing)
 
 - Variáveis industriais de processo
 - Dados de sensores de biorreatores

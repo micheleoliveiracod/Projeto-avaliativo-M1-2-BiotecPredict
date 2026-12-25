@@ -8,7 +8,7 @@ React 18 com TypeScript. As cores, tipografia e medidas vêm de `src/styles/toke
 | `Navigation` | `Layout/Navigation.tsx` | Links para Upload (`/`) e Dashboard (`/dashboard`) |
 | `Masthead` | `Masthead/Masthead.tsx` | Faixa com a marca no topo das páginas |
 | `UploadCard` | `UploadCard/UploadCard.tsx` | Envio de um CSV por clique ou arrastar e soltar ([README](UploadCard/README.md)) |
-| `Dashboard` | `Dashboard/Dashboard.tsx` | Indicadores do último lote, sensores e histórico ([README](Dashboard/README.md)) |
+| `Dashboard` | `Dashboard/Dashboard.tsx` | Indicadores do último lote ou do escolhido, sensores e histórico ([README](Dashboard/README.md)) |
 
 `SensorCard` e `FilterSelect` são partes internas de `Dashboard.tsx`.
 

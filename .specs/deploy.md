@@ -86,7 +86,7 @@ chmod +x start.sh
 - **Endpoints**: /api/v1/*
 
 ### 2. React Frontend
-- **Porta**: 80
+- **Porta**: 80 (apenas localhost)
 - **Função**: Interface web
 - **Build**: Vite otimizado
 
@@ -198,8 +198,8 @@ O banco em `backend/data/` é preservado.
 ## 🔐 Segurança
 
 ### Portas Expostas
-- ✅ 80 (HTTP) - Frontend
-- ❌ 8000 (Backend) - Apenas localhost
+- 80 (Frontend, que repassa `/api/`): apenas localhost
+- 8000 (Backend): apenas localhost
 - ✅ SQLite - arquivo local (sem porta de rede exposta)
 
 ### Security Headers

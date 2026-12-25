@@ -7,7 +7,7 @@ Este arquivo fornece contexto permanente ao agente Kiro sobre as regras de compl
 
 ## Disclaimer Obrigatório
 
-**Todo output do sistema deve incluir o disclaimer:**
+**Toda análise do sistema deve incluir o disclaimer:**
 
 > "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 
@@ -15,7 +15,7 @@ Este arquivo fornece contexto permanente ao agente Kiro sobre as regras de compl
 - Deve estar visível no dashboard em todas as páginas de análise
 - Nunca omitir ou encurtar o disclaimer em respostas da API
 
-> **Situação atual:** o disclaimer completo é exibido no dashboard. As respostas da API ainda não o incluem.
+> **Situação atual:** o dashboard exibe o disclaimer completo, e a API o devolve no campo `disclaimer` do upload, de `/compliance/{id}`, de `/prediction/{id}` e de `/predict`. As rotas de consulta simples (`/batches`, `/batch/{id}`) não o incluem.
 
 ---
 
@@ -50,12 +50,7 @@ Cada dado persistido no banco deve ter rastreabilidade de origem:
 
 ## Política de Retenção de Dados
 
-| Tabela | Retenção | Justificativa |
-|---|---|---|
-| `batches` | 2 anos | Histórico de manufatura + compliance + risco |
-| `sensor_readings` | 2 anos | Análise de tendências e auditoria |
-
-**Limpeza periódica:** prevista a cada trimestre. O script de manutenção ainda não existe.
+Os lotes e as leituras ficam guardados até que o arquivo do banco seja apagado. Não há prazo de expiração nem limpeza automática: o uso é local, com dados sintéticos. Um prazo de retenção só passa a ser necessário com dados reais de produção e está na Fase 5 do roadmap do README.
 
 ---
 
@@ -79,16 +74,14 @@ Cada dado persistido no banco deve ter rastreabilidade de origem:
 
 ## Auditoria e Monitoramento
 
-### Logs obrigatórios
-- Toda coleta de dados (fonte, timestamp, usuário)
-- Erros de validação com código e mensagem
-- Batches rejeitados (motivo e data)
-- Scores calculados com valores de entrada
-- Predições geradas (modelo, confiança, latência)
+### Registros mantidos
+- Lote aceito: data de envio, score, risco e todas as leituras válidas, no banco
+- Falha inesperada no upload ou na predição, no log do servidor
 
-> **Situação atual:** os logs de auditoria não estão implementados. O sistema registra apenas falhas inesperadas no upload e na predição.
+### Fora desta versão
+Trilha de auditoria (quem enviou, arquivos rejeitados, latência). Depende de autenticação e está na Fase 5 do roadmap do README.
 
-### Relatórios automáticos
+### Avisos de processamento
 
 Avisos e resultados de processamento são retornados diretamente na resposta da API (campos `rows_read`, `rows_discarded` e `warnings`). Não há geração de arquivos de relatório em disco — a pasta `backend/reports/` foi removida do projeto.
 
@@ -109,10 +102,9 @@ Ao trabalhar neste projeto:
 
 1. **Sempre incluir o disclaimer** em predições geradas pelo modelo ML
 2. **Validar ranges** antes de persistir dados de sensores no banco
-3. **Registrar a fonte** de cada dado coletado nos logs
-4. **Nunca expor** chaves de API, senhas ou tokens em código ou logs
-5. **Transparência obrigatória** — o campo `confidence_score` deve sempre refletir a confiança da predição; o frontend deve exibir essa informação ao usuário
-6. **Rastreabilidade completa** — manter histórico de todas as operações para auditoria
+3. **Nunca expor** chaves de API, senhas ou tokens em código ou logs
+4. **Transparência obrigatória** — o campo `confidence_score` deve sempre refletir a confiança da predição; o frontend deve exibir essa informação ao usuário
+5. **Rastreabilidade** — nunca descrever como existente um registro que o sistema não faz
 
 ---
 
