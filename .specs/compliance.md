@@ -15,6 +15,8 @@ Este arquivo fornece contexto permanente ao agente Kiro sobre as regras de compl
 - Deve estar visível no dashboard em todas as páginas de análise
 - Nunca omitir ou encurtar o disclaimer em respostas da API
 
+> **Situação atual:** o disclaimer completo é exibido no dashboard. As respostas da API ainda não o incluem.
+
 ---
 
 ## Fontes de Dados — Conformidade de Uso
@@ -37,12 +39,12 @@ Cada dado persistido no banco deve ter rastreabilidade de origem:
 
 | Campo | Tabela | Fonte |
 |---|---|---|
-| `temperature`, `ph`, `dissolved_oxygen`, `pressure`, `agitator_speed` | `sensor_reading` | CSV Upload |
-| `compliance_score` | `batch` | Cálculo determinístico (ComplianceService) |
-| `risk_prediction` | `batch` | RandomForestClassifier (MLService) |
-| `upload_date`, `status` | `batch` | Sistema (timestamp automático) |
+| `temperature`, `ph`, `dissolved_oxygen`, `pressure`, `agitator_speed` | `sensor_readings` | CSV Upload |
+| `compliance_score` | `batches` | Cálculo determinístico (ComplianceService) |
+| `risk_prediction` | `batches` | RandomForestClassifier (MLService) |
+| `upload_date`, `status` | `batches` | Sistema (timestamp automático) |
 
-> Não existe tabela `prediction` separada. O resultado do ML é persistido diretamente no campo `risk_prediction` da tabela `batch`, calculado durante o processamento do upload.
+> Não existe tabela `prediction` separada. O resultado do ML é persistido diretamente no campo `risk_prediction` da tabela `batches`, calculado durante o processamento do upload.
 
 ---
 
@@ -50,10 +52,10 @@ Cada dado persistido no banco deve ter rastreabilidade de origem:
 
 | Tabela | Retenção | Justificativa |
 |---|---|---|
-| `batch` | 2 anos | Histórico de manufatura + compliance + risco |
-| `sensor_reading` | 2 anos | Análise de tendências e auditoria |
+| `batches` | 2 anos | Histórico de manufatura + compliance + risco |
+| `sensor_readings` | 2 anos | Análise de tendências e auditoria |
 
-**Limpeza periódica:** executar trimestralmente via script de manutenção.
+**Limpeza periódica:** prevista a cada trimestre. O script de manutenção ainda não existe.
 
 ---
 
@@ -63,11 +65,11 @@ Cada dado persistido no banco deve ter rastreabilidade de origem:
 
 | Indicador | Range válido | Ação se fora do range |
 |---|---|---|
-| Temperature | 20 a 45 °C | Log de anomalia; não persistir |
-| pH | 4.0 a 9.0 | Log de anomalia; não persistir |
-| Dissolved Oxygen | 0 a 100 % | Log de anomalia; não persistir |
-| Pressure | 0 a 10 bar | Log de anomalia; não persistir |
-| Agitator Speed | 0 a 500 RPM | Log de anomalia; não persistir |
+| Temperature | 20 a 45 °C | Aviso na resposta; não persistir |
+| pH | 4.0 a 9.0 | Aviso na resposta; não persistir |
+| Dissolved Oxygen | 0 a 100 % | Aviso na resposta; não persistir |
+| Pressure | 0 a 10 bar | Aviso na resposta; não persistir |
+| Agitator Speed | 0 a 500 RPM | Aviso na resposta; não persistir |
 
 ### Regra de mínimo de dados
 - Um batch é aceito com **1 ou mais** leituras de sensores válidas — não há mínimo de linhas
@@ -84,9 +86,11 @@ Cada dado persistido no banco deve ter rastreabilidade de origem:
 - Scores calculados com valores de entrada
 - Predições geradas (modelo, confiança, latência)
 
+> **Situação atual:** os logs de auditoria não estão implementados. O sistema registra apenas falhas inesperadas no upload e na predição.
+
 ### Relatórios automáticos
 
-Avisos e resultados de processamento são retornados diretamente na resposta da API (campo `warnings` interno ao `BatchService`). Não há geração de arquivos de relatório em disco — a pasta `backend/reports/` foi removida do projeto.
+Avisos e resultados de processamento são retornados diretamente na resposta da API (campos `rows_read`, `rows_discarded` e `warnings`). Não há geração de arquivos de relatório em disco — a pasta `backend/reports/` foi removida do projeto.
 
 ---
 
@@ -112,6 +116,6 @@ Ao trabalhar neste projeto:
 
 ---
 
-**Versão**: 0.1.0  
-**Data**: 24 de Maio de 2026  
+**Versão**: 0.2.0  
+**Data**: Dezembro de 2026  
 **Status**: ✅ Compliance Definido

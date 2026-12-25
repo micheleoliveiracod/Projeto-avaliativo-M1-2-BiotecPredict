@@ -17,9 +17,10 @@ Pré-requisitos: conftest.py fornece fixtures client, db_session.
 
 import io
 import time
+from datetime import datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
-
 
 # ── Dados auxiliares ──────────────────────────────────────────────────────────
 
@@ -40,12 +41,8 @@ invalid,7.0,85.0,5.0,260
 
 HEADER_ONLY_CSV = b"temperature,ph,dissolved_oxygen,pressure,agitator_speed\n"
 
-LARGE_CSV = (
-    b"temperature,ph,dissolved_oxygen,pressure,agitator_speed\n"
-    + b"\n".join(
-        f"{20 + i % 10},{6.8 + (i % 5) * 0.1},{80 + i % 15},{4.8 + (i % 7) * 0.1},{240 + i % 40}".encode()
-        for i in range(500)
-    )
+LARGE_CSV = b"temperature,ph,dissolved_oxygen,pressure,agitator_speed\n" + b"\n".join(
+    f"{20 + i % 10},{6.8 + (i % 5) * 0.1},{80 + i % 15},{4.8 + (i % 7) * 0.1},{240 + i % 40}".encode() for i in range(500)
 )
 
 
@@ -56,6 +53,7 @@ def _upload(client: TestClient, content: bytes, filename: str = "test.csv") -> d
 
 
 # ── Health Check ──────────────────────────────────────────────────────────────
+
 
 class TestHealth:
     def test_health_returns_200(self, client):
@@ -75,6 +73,7 @@ class TestHealth:
 
 
 # ── Upload CSV ────────────────────────────────────────────────────────────────
+
 
 class TestUpload:
 
@@ -137,8 +136,42 @@ class TestUpload:
         r = _upload(client, csv)
         assert r.status_code == 200
 
+    def test_upload_reports_discarded_rows(self, client):
+        data = _upload(client, VALID_CSV + b"nan,7.0,85.0,5.0,260\n99,7.0,85.0,5.0,260\n").json()
+        assert data["status"] == "COMPLETED"
+        assert (data["rows_read"], data["rows_discarded"]) == (6, 2)
+        assert len([warning for warning in data["warnings"] if "descartada" in warning]) == 2
+
+    def test_upload_above_10mb_returns_413(self, client):
+        r = _upload(client, b"0" * (10 * 1024 * 1024 + 1))
+        assert r.status_code == 413
+
+    def test_upload_completes_when_prediction_fails(self, client, monkeypatch):
+        def fail(_):
+            raise RuntimeError("modelo indisponível")
+
+        monkeypatch.setattr("backend.services.batch_service.MLService.predict_risk", fail)
+        data = _upload(client, VALID_CSV).json()
+        assert data["status"] == "COMPLETED"
+        assert data["compliance_score"] is not None
+        assert data["risk_prediction"] is None
+
+    def test_unexpected_error_does_not_leak_details(self, client, monkeypatch):
+        def fail(*_):
+            raise RuntimeError("INSERT INTO batches")
+
+        monkeypatch.setattr("backend.services.batch_service.BatchRepository.create_with_readings", fail)
+        r = _upload(client, VALID_CSV)
+        assert r.status_code == 500
+        assert "INSERT" not in r.text
+
+    def test_upload_date_has_utc_timezone(self, client):
+        upload_date = datetime.fromisoformat(_upload(client, VALID_CSV).json()["upload_date"].replace("Z", "+00:00"))
+        assert upload_date.utcoffset() == timedelta(0)
+
 
 # ── Listar Batches ────────────────────────────────────────────────────────────
+
 
 class TestListBatches:
 
@@ -174,6 +207,10 @@ class TestListBatches:
         data = client.get("/api/v1/batches?limit=3").json()
         assert len(data) == 3
 
+    @pytest.mark.parametrize("query", ["skip=-1", "limit=0", "limit=-1", "limit=501"])
+    def test_list_rejects_invalid_pagination(self, client, query):
+        assert client.get(f"/api/v1/batches?{query}").status_code == 422
+
     def test_list_multiple_uploads_ordered(self, client):
         _upload(client, VALID_CSV, "first.csv")
         _upload(client, VALID_CSV, "second.csv")
@@ -182,6 +219,7 @@ class TestListBatches:
 
 
 # ── Detalhe do Batch ──────────────────────────────────────────────────────────
+
 
 class TestGetBatch:
 
@@ -212,6 +250,7 @@ class TestGetBatch:
 
 
 # ── Sensores do Batch ─────────────────────────────────────────────────────────
+
 
 class TestBatchSensors:
 
@@ -253,6 +292,7 @@ class TestBatchSensors:
 
 
 # ── Compliance Score ──────────────────────────────────────────────────────────
+
 
 class TestCompliance:
 
@@ -328,6 +368,7 @@ class TestCompliance:
 
 # ── Predição de Risco ─────────────────────────────────────────────────────────
 
+
 class TestPrediction:
 
     def test_get_prediction_returns_200(self, client):
@@ -382,33 +423,61 @@ class TestPrediction:
 
 # ── ML Direto (POST /predict) ─────────────────────────────────────────────────
 
+
 class TestPredictEndpoint:
 
     def test_predict_returns_200(self, client):
-        r = client.post("/api/v1/predict", json={
-            "temperature": 25.0, "ph": 7.0,
-            "dissolved_oxygen": 85.0, "pressure": 5.0, "agitator_speed": 260.0,
-        })
+        r = client.post(
+            "/api/v1/predict",
+            json={
+                "temperature": 25.0,
+                "ph": 7.0,
+                "dissolved_oxygen": 85.0,
+                "pressure": 5.0,
+                "agitator_speed": 260.0,
+            },
+        )
         assert r.status_code == 200
 
     def test_predict_response_has_risk_class(self, client):
-        data = client.post("/api/v1/predict", json={
-            "temperature": 25.0, "ph": 7.0,
-            "dissolved_oxygen": 85.0, "pressure": 5.0, "agitator_speed": 260.0,
-        }).json()
+        data = client.post(
+            "/api/v1/predict",
+            json={
+                "temperature": 25.0,
+                "ph": 7.0,
+                "dissolved_oxygen": 85.0,
+                "pressure": 5.0,
+                "agitator_speed": 260.0,
+            },
+        ).json()
         assert "risk_prediction" in data
         assert data["risk_prediction"] in ("LOW_RISK", "MEDIUM_RISK", "HIGH_RISK")
 
     def test_predict_response_has_confidence(self, client):
-        data = client.post("/api/v1/predict", json={
-            "temperature": 25.0, "ph": 7.0,
-            "dissolved_oxygen": 85.0, "pressure": 5.0, "agitator_speed": 260.0,
-        }).json()
+        data = client.post(
+            "/api/v1/predict",
+            json={
+                "temperature": 25.0,
+                "ph": 7.0,
+                "dissolved_oxygen": 85.0,
+                "pressure": 5.0,
+                "agitator_speed": 260.0,
+            },
+        ).json()
         assert "confidence_score" in data
         assert 0.0 <= data["confidence_score"] <= 1.0
 
+    @pytest.mark.parametrize("change", [{"ph": None}, {"temperature": 99}])
+    def test_predict_rejects_invalid_input(self, client, change):
+        body = {"temperature": 25.0, "ph": 7.0, "dissolved_oxygen": 85.0, "pressure": 5.0, "agitator_speed": 260.0}
+        assert client.post("/api/v1/predict", json={**body, **change}).status_code == 422
+
+    def test_predict_requires_all_sensors(self, client):
+        assert client.post("/api/v1/predict", json={"temperature": 25.0}).status_code == 422
+
 
 # ── Model Info ────────────────────────────────────────────────────────────────
+
 
 class TestModelInfo:
 
@@ -433,6 +502,7 @@ class TestModelInfo:
 
 
 # ── Fluxo End-to-End ──────────────────────────────────────────────────────────
+
 
 class TestEndToEndFlow:
 

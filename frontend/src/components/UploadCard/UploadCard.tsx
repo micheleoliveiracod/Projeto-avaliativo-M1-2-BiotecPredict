@@ -1,206 +1,110 @@
-import React, { useState, useRef } from 'react'
-import axios from 'axios'
+import React, { useRef, useState } from 'react'
 import './UploadCard.css'
 
-/**
- * UploadCard Component
- * 
- * Provides a drag-and-drop interface for CSV file uploads with validation.
- * Supports both drag-and-drop and click-to-upload interactions.
- * 
- * Features:
- * - Drag-and-drop file upload
- * - Click to browse and select file
- * - CSV file validation (extension, size, structure)
- * - Real-time feedback (success/error messages)
- * - Loading state during upload
- * - Automatic redirection to dashboard after successful upload
- * 
- * @component
- * @example
- * ```tsx
- * <UploadCard onUploadSuccess={() => navigate('/dashboard')} />
- * ```
- */
-interface UploadCardProps {
-  onUploadSuccess?: (batchId: string) => void
-  onUploadError?: (error: string) => void
+/** Envio de um CSV por clique ou arrastar e soltar. */
+
+export interface UploadResult {
+  id: number
+  rows_read: number
+  rows_discarded: number
 }
 
-const UploadCard: React.FC<UploadCardProps> = ({ 
-  onUploadSuccess, 
-  onUploadError 
-}) => {
-  const [isDragging, setIsDragging] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [feedback, setFeedback] = useState<{
-    type: 'success' | 'error' | null
-    message: string
-  }>({ type: null, message: '' })
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+interface UploadCardProps {
+  onUploadSuccess?: (result: UploadResult) => void
+}
 
-  /**
-   * Validates CSV file format and structure
-   * @param file - File to validate
-   * @returns Object with isValid flag and error message if invalid
-   */
-  const validateFile = (file: File): { isValid: boolean; error?: string } => {
-    // Check file extension
-    if (!file.name.endsWith('.csv')) {
-      return {
-        isValid: false,
-        error: 'Por favor, selecione um arquivo CSV válido (.csv)'
-      }
-    }
+interface Feedback {
+  type: 'success' | 'error'
+  message: string
+}
 
-    // Check file size (max 10MB)
-    const maxSize = 10 * 1024 * 1024 // 10MB
-    if (file.size > maxSize) {
-      return {
-        isValid: false,
-        error: 'O arquivo é muito grande. Tamanho máximo: 10MB'
-      }
-    }
+const MAX_SIZE = 10 * 1024 * 1024
+const TIMEOUT_MS = 60000
+const GENERIC_ERROR = 'Erro ao enviar arquivo. Tente novamente.'
 
-    // Check file type
-    if (file.type && !file.type.includes('text') && file.type !== 'application/vnd.ms-excel') {
-      return {
-        isValid: false,
-        error: 'Tipo de arquivo inválido. Por favor, selecione um arquivo CSV'
-      }
-    }
+const validateFile = (file: File): string | null => {
+  if (!file.name.toLowerCase().endsWith('.csv')) return 'Por favor, selecione um arquivo CSV válido (.csv)'
+  if (file.size > MAX_SIZE) return 'O arquivo é muito grande. Tamanho máximo: 10MB'
+  return null
+}
 
-    return { isValid: true }
+const uploadFile = async (file: File): Promise<UploadResult> => {
+  const body = new FormData()
+  body.append('file', file)
+
+  let response: Response
+  try {
+    response = await fetch('/api/v1/upload', { method: 'POST', body, signal: AbortSignal.timeout(TIMEOUT_MS) })
+  } catch (error) {
+    const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
+    throw new Error(timedOut ? 'Tempo limite excedido. Arquivo muito grande?' : GENERIC_ERROR)
   }
 
-  /**
-   * Handles file selection and upload
-   * @param file - File to upload
-   */
-  const handleFileUpload = async (file: File) => {
-    // Validate file
-    const validation = validateFile(file)
-    if (!validation.isValid) {
-      setFeedback({
-        type: 'error',
-        message: validation.error || 'Arquivo inválido'
-      })
-      onUploadError?.(validation.error || 'Arquivo inválido')
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data) throw new Error(typeof data?.detail === 'string' ? data.detail : GENERIC_ERROR)
+  return data
+}
+
+const successMessage = ({ id, rows_read, rows_discarded }: UploadResult): string => {
+  const message = `Arquivo enviado com sucesso! ID do batch: ${id}`
+  if (rows_discarded === 0) return message
+  return `${message}. ${rows_discarded} de ${rows_read} leituras foram descartadas por estarem fora do limite físico dos sensores.`
+}
+
+const UploadCard: React.FC<UploadCardProps> = ({ onUploadSuccess }) => {
+  const [isDragging, setIsDragging] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [fileName, setFileName] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const handleFile = async (file?: File) => {
+    if (!file || isLoading) return
+
+    setFileName(file.name)
+    const validationError = validateFile(file)
+    if (validationError) {
+      setFeedback({ type: 'error', message: validationError })
       return
     }
 
-    setSelectedFile(file)
     setIsLoading(true)
-    setFeedback({ type: null, message: '' })
-
+    setFeedback(null)
     try {
-      // Create FormData for file upload
-      const formData = new FormData()
-      formData.append('file', file)
-
-      // Upload file to API
-      const response = await axios.post(
-        '/api/v1/upload',
-        formData,
-        {
-          headers: {
-            'Content-Type': 'multipart/form-data'
-          },
-          timeout: 30000 // 30 second timeout
-        }
-      )
-
-      // Handle successful upload
-      const batchId = response.data.batch_id || response.data.id
-      setFeedback({
-        type: 'success',
-        message: `Arquivo enviado com sucesso! ID do batch: ${batchId}`
-      })
-      
-      // Call success callback
-      onUploadSuccess?.(batchId)
-
-      // Reset form after 2 seconds
-      setTimeout(() => {
-        setSelectedFile(null)
-        if (fileInputRef.current) {
-          fileInputRef.current.value = ''
-        }
-      }, 2000)
+      const result = await uploadFile(file)
+      setFeedback({ type: 'success', message: successMessage(result) })
+      onUploadSuccess?.(result)
     } catch (error) {
-      // Handle upload error
-      let errorMessage = 'Erro ao enviar arquivo. Tente novamente.'
-      
-      if (axios.isAxiosError(error)) {
-        if (error.response?.status === 400) {
-          errorMessage = error.response.data?.detail || 'Arquivo inválido ou estrutura incorreta'
-        } else if (error.response?.status === 413) {
-          errorMessage = 'Arquivo muito grande'
-        } else if (error.response?.status === 500) {
-          errorMessage = 'Erro no servidor. Tente novamente mais tarde.'
-        } else if (error.code === 'ECONNABORTED') {
-          errorMessage = 'Tempo limite excedido. Arquivo muito grande?'
-        }
-      }
-
-      setFeedback({
-        type: 'error',
-        message: errorMessage
-      })
-      onUploadError?.(errorMessage)
+      setFeedback({ type: 'error', message: error instanceof Error ? error.message : GENERIC_ERROR })
     } finally {
       setIsLoading(false)
     }
   }
 
-  /**
-   * Handles drag over event
-   */
-  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+  const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault()
-    e.stopPropagation()
     setIsDragging(true)
   }
 
-  /**
-   * Handles drag leave event
-   */
-  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
-    e.stopPropagation()
     setIsDragging(false)
+    handleFile(e.dataTransfer.files[0])
   }
 
-  /**
-   * Handles drop event
-   */
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragging(false)
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.currentTarget.files?.[0]
+    e.currentTarget.value = '' // permite reenviar o mesmo arquivo
+    handleFile(file)
+  }
 
-    const files = e.dataTransfer.files
-    if (files.length > 0) {
-      handleFileUpload(files[0])
+  const openFileBrowser = () => fileInputRef.current?.click()
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      openFileBrowser()
     }
-  }
-
-  /**
-   * Handles file input change event
-   */
-  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.currentTarget.files
-    if (files && files.length > 0) {
-      handleFileUpload(files[0])
-    }
-  }
-
-  /**
-   * Handles click on upload area to open file browser
-   */
-  const handleClick = () => {
-    fileInputRef.current?.click()
   }
 
   return (
@@ -209,22 +113,20 @@ const UploadCard: React.FC<UploadCardProps> = ({
         <div
           className={`upload-area ${isDragging ? 'dragging' : ''} ${isLoading ? 'loading' : ''}`}
           onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
+          onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
-          onClick={handleClick}
+          onClick={openFileBrowser}
           role="button"
           tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              handleClick()
-            }
-          }}
+          aria-disabled={isLoading}
+          onKeyDown={handleKeyDown}
         >
           <input
             ref={fileInputRef}
             type="file"
             accept=".csv"
-            onChange={handleFileInputChange}
+            onChange={handleInputChange}
+            onClick={(e) => e.stopPropagation()}
             disabled={isLoading}
             style={{ display: 'none' }}
             aria-label="Selecionar arquivo CSV"
@@ -258,7 +160,7 @@ const UploadCard: React.FC<UploadCardProps> = ({
           )}
         </div>
 
-        {selectedFile && !isLoading && (
+        {fileName && !isLoading && (
           <div className="selected-file">
             <svg
               className="file-icon"
@@ -274,12 +176,12 @@ const UploadCard: React.FC<UploadCardProps> = ({
                 d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
               />
             </svg>
-            <span className="file-name">{selectedFile.name}</span>
+            <span className="file-name">{fileName}</span>
           </div>
         )}
 
-        {feedback.type && (
-          <div className={`feedback feedback-${feedback.type}`}>
+        {feedback && (
+          <div className={`feedback feedback-${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>
             <div className="feedback-content">
               {feedback.type === 'success' ? (
                 <svg

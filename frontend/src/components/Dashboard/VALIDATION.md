@@ -1,5 +1,7 @@
 # Dashboard Component - Validation Checklist
 
+> **Registro histórico da Sprint 2 (maio de 2026).** O componente foi refatorado depois disso. Para o comportamento atual, veja o `README.md` desta pasta e `../COMPONENTS.md`.
+
 ## Acceptance Criteria Validation
 
 ### ✅ Componente criado em `frontend/src/components/Dashboard/Dashboard.tsx`

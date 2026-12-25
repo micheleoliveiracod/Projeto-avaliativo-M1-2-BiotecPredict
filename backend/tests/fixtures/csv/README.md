@@ -62,7 +62,8 @@ backend/tests/fixtures/csv/
   *ideal*. Responde "quão boa está a produção?".
 - **Predição de Risco (ML)** mede **desvio do limite aceitável** — quantos sensores (0, 1-2 ou 3+)
   romperam a faixa *aceitável*, sinalizando se o lote deve ser descartado/investigado. Responde
-  "quantos parâmetros de fato romperam o limite de aceite?".
+  "quantos parâmetros de fato romperam o limite de aceite?". Um sensor conta como fora quando mais
+  de 10% das suas leituras saem da faixa aceitável.
 
 Ver `docs/analise-resultados.md`, seção 7.3, para o guia completo de leitura conjunta.
 
@@ -71,40 +72,39 @@ Ver `docs/analise-resultados.md`, seção 7.3, para o guia completo de leitura c
 ## Arquivos Disponíveis
 
 Todos os valores de "Resultado Esperado" abaixo foram **recalculados executando o código real**
-(`ComplianceService.calculate_compliance_score` + `MLModel.predict`) em 2026-07-19, após as
-correções descritas na seção "Bugs de Cálculo — Corrigidos" abaixo. Se o código mudar, rode o
-script de verificação (seção "Como Validar os Fixtures") e atualize esta tabela — caso contrário
-a tabela mente sobre o comportamento real do sistema.
+(`ComplianceService.calculate_compliance_score` + `MLModel.predict`) em 2026-12-24.
+O teste `integration/test_fixtures_csv.py` confere score, classificação e risco: se o cálculo mudar,
+atualize a tabela e o teste.
 
 ### ✅ `control/` — Válidos, comportamento correto (Upload HTTP 200)
 
 | Arquivo | Linhas | Score | Classificação | Risco ML (confiança) | Uso |
 |---|---|---|---|---|---|
-| `valid_ideal.csv` | 10 | 97.0 | ACCEPTABLE | LOW_RISK (0.999) | Caso feliz (golden path) |
-| `valid_acceptable.csv` | 8 | 80.31 | ACCEPTABLE | LOW_RISK (0.998) | Aceitável mas não ideal |
-| `valid_boundary.csv` | 4 | 12.19 | CRITICAL | MEDIUM_RISK (0.829) | Valores nos limites do DataValidator (20/45, 4.0/9.0 etc.) — a maioria das leituras rompe o aceitável do Compliance |
+| `valid_ideal.csv` | 10 | 97.0 | ACCEPTABLE | LOW_RISK (1.0) | Caso feliz (golden path) |
+| `valid_acceptable.csv` | 8 | 80.31 | ACCEPTABLE | LOW_RISK (1.0) | Aceitável mas não ideal |
+| `valid_boundary.csv` | 4 | 12.19 | CRITICAL | HIGH_RISK (1.0) | Valores nos limites do DataValidator (20/45, 4.0/9.0 etc.) — a maioria das leituras rompe o aceitável do Compliance |
 | `single_sensor_out_ph.csv` | 8 | 79.65 | WARNING | MEDIUM_RISK (1.0) | 1 sensor fora (pH), resto ideal |
-| `two_sensors_out.csv` | 8 | 59.76 | WARNING | MEDIUM_RISK (0.961) | 2 sensores fora do aceitável |
-| `four_sensors_out.csv` | 8 | 19.91 | CRITICAL | HIGH_RISK (0.992) | 4 sensores fora |
+| `two_sensors_out.csv` | 8 | 59.76 | WARNING | MEDIUM_RISK (1.0) | 2 sensores fora do aceitável |
+| `four_sensors_out.csv` | 8 | 19.91 | CRITICAL | HIGH_RISK (1.0) | 4 sensores fora |
 | `five_sensors_out.csv` | 8 | 0.0 | CRITICAL | HIGH_RISK (1.0) | 5 sensores fora |
-| `boundary_acceptable_warning_high.csv` | 6 | 81.0 | ACCEPTABLE | LOW_RISK (0.999) | Fronteira ACCEPTABLE/WARNING, lado ≥80 |
-| `boundary_acceptable_warning_low.csv` | 6 | 79.19 | WARNING | LOW_RISK (0.999) | Fronteira ACCEPTABLE/WARNING, lado <80 — qualidade caiu mas nenhum sensor rompeu o aceitável (esperado, não é bug) |
-| `boundary_warning_critical_high.csv` | 6 | 45.17 | WARNING | MEDIUM_RISK (0.852) | Fronteira WARNING/CRITICAL, lado ≥45 |
-| `boundary_warning_critical_low.csv` | 6 | 44.81 | CRITICAL | MEDIUM_RISK (0.857) | Fronteira WARNING/CRITICAL, lado <45 — 2 sensores rompem o aceitável |
-| `batch_sensor_low_risk.csv` | 100 | 92.39 | ACCEPTABLE | LOW_RISK (0.998) | Lote grande consistente (baixo risco) |
-| `batch_sensor_medium_risk.csv` | 100 | 63.91 | WARNING | MEDIUM_RISK (0.979) | Lote grande consistente (risco médio) |
-| `batch_sensor_high_risk.csv` | 100 | 0.0 | CRITICAL | HIGH_RISK (0.993) | Lote grande consistente (alto risco) |
+| `boundary_acceptable_warning_high.csv` | 6 | 81.0 | ACCEPTABLE | LOW_RISK (1.0) | Fronteira ACCEPTABLE/WARNING, lado ≥80 |
+| `boundary_acceptable_warning_low.csv` | 6 | 79.19 | WARNING | LOW_RISK (1.0) | Fronteira ACCEPTABLE/WARNING, lado <80 — qualidade caiu mas nenhum sensor rompeu o aceitável (esperado, não é bug) |
+| `boundary_warning_critical_high.csv` | 6 | 45.17 | WARNING | MEDIUM_RISK (1.0) | Fronteira WARNING/CRITICAL, lado ≥45 |
+| `boundary_warning_critical_low.csv` | 6 | 44.81 | CRITICAL | MEDIUM_RISK (1.0) | Fronteira WARNING/CRITICAL, lado <45 — 2 sensores rompem o aceitável |
+| `batch_sensor_low_risk.csv` | 100 | 92.39 | ACCEPTABLE | LOW_RISK (1.0) | Lote grande consistente (baixo risco) |
+| `batch_sensor_medium_risk.csv` | 100 | 63.91 | WARNING | MEDIUM_RISK (1.0) | Lote grande consistente (risco médio) |
+| `batch_sensor_high_risk.csv` | 100 | 0.0 | CRITICAL | HIGH_RISK (1.0) | Lote grande consistente (alto risco) |
 
 ### 🧪 `bugs/` — Testes de regressão dos bugs corrigidos (Upload HTTP 200)
 
 | Arquivo | Linhas | Score | Classificação | Risco ML (confiança) | Bug que este fixture regride |
 |---|---|---|---|---|---|
-| `warning_zone.csv` | 5 | 69.48 | WARNING | LOW_RISK (0.996) | Não é bug — WARNING (qualidade baixa) + LOW_RISK (nenhum sensor rompeu o aceitável) é o comportamento esperado por design |
-| `critical_zone.csv` | 5 | 0.0 | CRITICAL | HIGH_RISK (0.953) | Corrigido — ML previa MEDIUM_RISK, agora prevê HIGH_RISK corretamente |
-| `single_sensor_out_temperature.csv` | 8 | 79.6 | WARNING | MEDIUM_RISK (0.971) | Corrigido — ML previa LOW_RISK, agora prevê MEDIUM_RISK corretamente |
-| `three_sensors_out.csv` | 8 | 39.84 | CRITICAL | HIGH_RISK (0.739) | Corrigido — ML previa MEDIUM_RISK, agora prevê HIGH_RISK corretamente |
-| `outlier_masked_by_average.csv` | 10 | 95.48 | ACCEPTABLE | LOW_RISK (0.999) | Corrigido (parcial, por design) — score sobe de 94.13→95.48 com a pontuação por leitura; a leitura anômala agora aparece explicitamente em `anomalous_readings` (1/10), sem forçar downgrade de classificação (ver nota abaixo) |
-| `rounding_boundary_inconsistency.csv` | 6 | 45.0 | WARNING | MEDIUM_RISK (0.857) | Corrigido — score "45.0" agora classifica WARNING de forma consistente (antes dava CRITICAL) |
+| `warning_zone.csv` | 5 | 69.48 | WARNING | LOW_RISK (1.0) | Não é bug — WARNING (qualidade baixa) + LOW_RISK (nenhum sensor rompeu o aceitável) é o comportamento esperado por design |
+| `critical_zone.csv` | 5 | 0.0 | CRITICAL | HIGH_RISK (1.0) | Corrigido — ML previa MEDIUM_RISK, agora prevê HIGH_RISK corretamente |
+| `single_sensor_out_temperature.csv` | 8 | 79.6 | WARNING | MEDIUM_RISK (1.0) | Corrigido — ML previa LOW_RISK, agora prevê MEDIUM_RISK corretamente |
+| `three_sensors_out.csv` | 8 | 39.84 | CRITICAL | HIGH_RISK (1.0) | Corrigido — ML previa MEDIUM_RISK, agora prevê HIGH_RISK corretamente |
+| `outlier_masked_by_average.csv` | 10 | 95.48 | ACCEPTABLE | LOW_RISK (1.0) | Corrigido (parcial, por design) — score sobe de 94.13→95.48 com a pontuação por leitura; a leitura anômala agora aparece explicitamente em `anomalous_readings` (1/10), sem forçar downgrade de classificação (ver nota abaixo) |
+| `rounding_boundary_inconsistency.csv` | 6 | 45.0 | WARNING | MEDIUM_RISK (1.0) | Corrigido — score "45.0" agora classifica WARNING de forma consistente (antes dava CRITICAL) |
 
 ### 🚀 `performance/` — Teste de carga
 
@@ -193,9 +193,9 @@ para ~99.6%, e os 3 casos que antes erravam agora acertam com boa confiança:
 - `critical_zone.csv`: MEDIUM_RISK (0.592) → **HIGH_RISK (0.953)**
 - `three_sensors_out.csv`: MEDIUM_RISK (0.67) → **HIGH_RISK (0.739)**
 
-> Se você já tinha um `backend/ml/models/risk_predictor.pkl` / `scaler.pkl` salvo de antes dessa
-> correção, apague os dois arquivos para forçar o retreino — o modelo salvo antigo continua sendo
-> carregado (`_ensure_model_exists`) mesmo depois do código mudar, até ser apagado.
+> **Atualização (2026-12-24):** o modelo passou a receber a indicação de cada sensor dentro ou fora da
+> faixa e a ser treinado em memória. Os arquivos `.pkl` deixaram de ser usados. Ver
+> `docs/analise-resultados.md`, seção 8.2.
 
 ---
 

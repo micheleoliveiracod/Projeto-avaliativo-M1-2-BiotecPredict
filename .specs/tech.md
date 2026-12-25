@@ -13,10 +13,9 @@ Definição das tecnologias utilizadas no projeto. Onde a tecnologia específica
 | **SQLAlchemy** | ORM para abstração do banco de dados | 2.0+ |
 | **Pydantic** | Validação de dados e schemas | 2.0+ |
 | **SQLite** | Banco de dados relacional (arquivo local) | 3.x |
-| **pandas** | Manipulação e processamento de dados | 2.0+ |
-| **scikit-learn** | Machine learning (RandomForestClassifier) | 1.3+ |
-| **pytest** | Framework de testes unitários e de integração | 7.0+ |
-| **httpx** | Cliente HTTP para TestClient do FastAPI | 0.27+ |
+| **scikit-learn** | Machine learning (RandomForestClassifier) | 1.5 |
+| **pytest** | Framework de testes unitários e de integração | 9.0 |
+| **httpx** | Cliente HTTP para TestClient do FastAPI | 0.25 |
 | **Postman** | Testes manuais e automatizados da API REST | 11.0+ |
 
 ---
@@ -25,14 +24,14 @@ Definição das tecnologias utilizadas no projeto. Onde a tecnologia específica
 
 | Tecnologia | Papel | Versão |
 |---|---|---|
-| **Node.js** | Runtime de build e testes do frontend | **20+** (Dockerfile atualizado de 18→20) |
+| **Node.js** | Runtime de build e testes do frontend | 20+ |
 | **React** | Framework principal do frontend | 18+ |
 | **TypeScript** | Tipagem estática | 5.0+ |
 | **Vite** | Build tool rápido | 5.0+ |
-| **TailwindCSS** | Styling utility-first | 3.0+ |
-| **Recharts** | Gráficos e visualizações | 2.10+ |
-| **Axios** | Cliente HTTP | 1.6+ |
-| **Vitest** | Framework de testes | 1.0+ |
+| **CSS com tokens** | `styles/tokens.css`, CSS Modules e CSS por componente (ver `frontend/DESIGN.md`) | — |
+| **React Router** | Rotas `/` e `/dashboard` | 7+ |
+| **Vitest** | Testes unitários | 1.0+ |
+| **Cypress** | Testes E2E | 13+ |
 
 ---
 
@@ -50,21 +49,23 @@ Definição das tecnologias utilizadas no projeto. Onde a tecnologia específica
 ## Fluxo de Dados Completo
 
 ```
-CSV Upload (Kaggle Dataset)
+CSV enviado pelo operador
         ↓
-backend/processors/csv_processor.py  → Leitura e validação
+backend/processors/csv_processor.py  → Leitura e mapeamento de colunas
         ↓
-backend/processors/data_validator.py → Validação de ranges
+backend/processors/data_validator.py → Descarte de leituras fisicamente impossíveis
         ↓
-Banco de dados (SQLite)              → Persistência
+backend/processors/data_cleaner.py   → Aviso de outliers, sem remoção
         ↓
 backend/services/compliance_service.py → Cálculo de score
         ↓
 backend/services/ml_service.py       → Predição com RandomForest
         ↓
+Banco de dados (SQLite)              → Lote e leituras em uma transação
+        ↓
 backend/api/                         → REST ao frontend
         ↓
-frontend/                            → Dashboard e visualizações
+frontend/                            → Dashboard
 ```
 
 ---
@@ -92,9 +93,9 @@ O BiotecPredict implementa um **pipeline ETL distribuído** seguindo o padrão d
 | Etapa | Componente | Função | Localização |
 |-------|-----------|--------|-------------|
 | **EXTRACT** | API REST | Recebe arquivo CSV do usuário | `api/routes/batch.py` (POST /upload) |
-| **TRANSFORM** | Processors | Limpeza, validação e transformação | `processors/csv_processor.py`, `data_validator.py`, `data_cleaner.py` |
+| **TRANSFORM** | Processors | Leitura, validação e aviso de outliers | `processors/csv_processor.py`, `data_validator.py`, `data_cleaner.py` |
 | **LOAD** | Services | Persistência de dados no banco | `services/batch_service.py` |
-| **VALIDATE** | Scripts | Validação de qualidade pós-processamento | `scripts/validate_data.py`, `validate_compliance.py` |
+| **ANALYZE** | Services | Score e risco | `services/compliance_service.py`, `ml_service.py` |
 
 ### 1. Ingestão de Dados (EXTRACT)
 - Upload de arquivo CSV via API REST
@@ -102,9 +103,9 @@ O BiotecPredict implementa um **pipeline ETL distribuído** seguindo o padrão d
 - Parsing de dados
 
 ### 2. Processamento (TRANSFORM)
-- Limpeza de dados (valores nulos, outliers)
-- Normalização de features
-- Validação de ranges
+- Mapeamento de nomes alternativos de coluna
+- Descarte de leituras fora do limite físico
+- Aviso de outliers estatísticos, que permanecem no lote
 
 ### 3. Cálculo de Compliance Score
 - Regras determinísticas baseadas em especificações
@@ -112,24 +113,18 @@ O BiotecPredict implementa um **pipeline ETL distribuído** seguindo o padrão d
 - Classificação (ACCEPTABLE / WARNING / CRITICAL)
 
 ### 4. Predição de Risco
-- RandomForestClassifier treinado
-- Features: Temperature, pH, Dissolved Oxygen, Pressure, Agitator Speed
-- Output: LOW RISK / MEDIUM RISK / HIGH RISK
+- RandomForestClassifier treinado em memória no primeiro uso, com as 32 combinações de sensores dentro e fora da faixa
+- Entrada: por sensor, se mais de 10% das leituras estão fora da faixa aceitável
+- Saída: LOW_RISK (0 sensores), MEDIUM_RISK (1-2) ou HIGH_RISK (3+)
 
 ### 5. Persistência (LOAD)
 - Armazenamento em SQLite
 - Histórico de batches
-- Rastreabilidade de predições
+- Risco do momento do upload gravado no lote
 
-### 6. Validação e Qualidade (VALIDATE)
-- Scripts de validação de dados imputados
-- Verificação de ranges e outliers
-- Análise de anomalias e qualidade
-- Relatórios versionados com rastreabilidade
-
-### 7. Visualização
+### 6. Visualização
 - Dashboard React
-- Gráficos com Recharts
+- Médias e faixas por sensor
 - KPIs de qualidade
 
 ---
@@ -169,7 +164,7 @@ app.dependency_overrides[get_db] = override_get_db
 - Localização: `docs/postman/BiotecPredict.postman_collection.json`
 - Variáveis de coleção: `base_url` = `http://localhost:8001`, `batch_id` = `1`
 - O request de Upload salva o `batch_id` automaticamente via test script
-- Fixtures CSV em `backend/tests/fixtures/csv/`, organizadas por propósito em subpastas: `control/` (comportamento correto), `bugs/` (reproduz divergências conhecidas entre `ComplianceService` e `MLModel`), `rejected/` (upload deve dar HTTP 400), `performance/` (teste de carga) — detalhes e valores esperados em `tests/fixtures/csv/README.md`
+- Fixtures CSV em `backend/tests/fixtures/csv/`, organizadas por propósito em subpastas: `control/` (comportamento correto), `bugs/` (regressão dos bugs de cálculo corrigidos), `rejected/` (upload deve dar HTTP 400), `performance/` (teste de carga) — detalhes e valores esperados em `tests/fixtures/csv/README.md`
 
 ---
 
@@ -179,7 +174,7 @@ app.dependency_overrides[get_db] = override_get_db
 - **Testabilidade**: Cada etapa pode ser testada independentemente
 - **Manutenibilidade**: Fácil localizar e modificar lógica específica
 - **Escalabilidade**: Possibilidade de paralelizar etapas
-- **Rastreabilidade**: Cada etapa registra metadados para auditoria
+- **Transparência**: o upload informa leituras descartadas e avisos
 - **Clean Architecture**: Segue princípios de design de software
 
 ---
@@ -187,7 +182,7 @@ app.dependency_overrides[get_db] = override_get_db
 ## Restrições e Decisões Técnicas
 
 - **Sem dados em tempo real no MVP** — processamento batch de arquivos CSV
-- **Dados públicos apenas** — dataset do Kaggle
+- **Dados sintéticos ou públicos apenas** — nenhum dado real de produção
 - **Análise determinística + ML** — compliance score por regras, risco por modelo
 - **Output estruturado** — JSON padronizado para todas as respostas
 - **Cobertura de features** — 5 variáveis críticas de processo
@@ -204,6 +199,6 @@ Utilizar o **Kiro** como IDE, no modelo **Claude Haiku 4.5**.
 
 ---
 
-**Versão**: 0.2.0  
-**Data**: Junho de 2026  
+**Versão**: 0.3.0  
+**Data**: Dezembro de 2026  
 **Status**: ✅ Stack Definida, Implementada e Testada

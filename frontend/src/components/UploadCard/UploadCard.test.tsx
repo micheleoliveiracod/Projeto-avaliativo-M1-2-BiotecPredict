@@ -1,178 +1,82 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import UploadCard from './UploadCard'
 
-// Mock axios
-vi.mock('axios')
+const fetchMock = vi.fn()
+const RESULT = { id: 42, rows_read: 10, rows_discarded: 0 }
 
-/**
- * UploadCard Component Tests
- * 
- * Note: These tests use vitest with basic DOM testing.
- * For full React component testing with @testing-library/react,
- * install: npm install --save-dev @testing-library/react @testing-library/user-event
- * 
- * Current tests validate:
- * - Component structure and props
- * - File validation logic
- * - API integration
- * - Error handling
- */
-describe('UploadCard Component', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
+const respond = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body })
+const csv = (name = 'lote.csv') => new File(['dados'], name, { type: 'text/csv' })
+const input = () => screen.getByLabelText('Selecionar arquivo CSV') as HTMLInputElement
+const dropArea = () => screen.getByRole('button')
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  fetchMock.mockReset()
+})
+
+describe('UploadCard', () => {
+  it.each(['lote.csv', 'LOTE.CSV'])('envia %s e informa o resultado', async (name) => {
+    fetchMock.mockResolvedValue(respond(200, RESULT))
+    const onUploadSuccess = vi.fn()
+    render(<UploadCard onUploadSuccess={onUploadSuccess} />)
+    await userEvent.upload(input(), csv(name))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('ID do batch: 42')
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/upload')
+    expect(onUploadSuccess).toHaveBeenCalledWith(RESULT)
   })
 
-  describe('Component Structure', () => {
-    it('should export UploadCard component', () => {
-      expect(UploadCard).toBeDefined()
-      expect(typeof UploadCard).toBe('function')
-    })
+  it('informa leituras descartadas', async () => {
+    fetchMock.mockResolvedValue(respond(200, { ...RESULT, rows_discarded: 3 }))
+    render(<UploadCard />)
+    await userEvent.upload(input(), csv())
 
-    it('should accept onUploadSuccess callback prop', () => {
-      const callback = vi.fn()
-      const props = { onUploadSuccess: callback }
-      expect(props.onUploadSuccess).toBe(callback)
-    })
-
-    it('should accept onUploadError callback prop', () => {
-      const callback = vi.fn()
-      const props = { onUploadError: callback }
-      expect(props.onUploadError).toBe(callback)
-    })
+    expect(await screen.findByRole('status')).toHaveTextContent('3 de 10 leituras foram descartadas')
   })
 
-  describe('File Validation Logic', () => {
-    it('should validate CSV file extension', () => {
-      const validFile = new File(['data'], 'test.csv', { type: 'text/csv' })
-      const invalidFile = new File(['data'], 'test.txt', { type: 'text/plain' })
-      
-      expect(validFile.name.endsWith('.csv')).toBe(true)
-      expect(invalidFile.name.endsWith('.csv')).toBe(false)
-    })
+  it('recusa outras extensões e arquivos acima de 10MB', async () => {
+    render(<UploadCard />)
+    fireEvent.drop(dropArea(), { dataTransfer: { files: [csv('lote.txt')] } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('CSV válido')
 
-    it('should validate file size (max 10MB)', () => {
-      const maxSize = 10 * 1024 * 1024
-      const smallFile = new File(['x'.repeat(1024)], 'test.csv', { type: 'text/csv' })
-      const largeFile = new File(['x'.repeat(maxSize + 1)], 'test.csv', { type: 'text/csv' })
-      
-      expect(smallFile.size < maxSize).toBe(true)
-      expect(largeFile.size > maxSize).toBe(true)
-    })
-
-    it('should validate file type', () => {
-      const csvFile = new File(['data'], 'test.csv', { type: 'text/csv' })
-      const textFile = new File(['data'], 'test.csv', { type: 'text/plain' })
-      
-      expect(csvFile.type.includes('text') || csvFile.type === 'application/vnd.ms-excel').toBe(true)
-      expect(textFile.type.includes('text')).toBe(true)
-    })
+    const large = csv()
+    Object.defineProperty(large, 'size', { value: 10 * 1024 * 1024 + 1 })
+    fireEvent.drop(dropArea(), { dataTransfer: { files: [large] } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('muito grande')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  describe('API Integration', () => {
-    it('should use correct API endpoint', () => {
-      const endpoint = 'http://localhost:8000/api/v1/upload'
-      expect(endpoint).toContain('/api/v1/upload')
-    })
+  it('mostra o motivo da recusa e permite reenviar o mesmo arquivo', async () => {
+    fetchMock.mockResolvedValueOnce(respond(400, { detail: 'Arquivo CSV vazio' }))
+    render(<UploadCard />)
+    await userEvent.upload(input(), csv())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Arquivo CSV vazio')
+    expect(input().value).toBe('')
 
-    it('should use multipart/form-data content type', () => {
-      const contentType = 'multipart/form-data'
-      expect(contentType).toBe('multipart/form-data')
-    })
-
-    it('should set 30 second timeout', () => {
-      const timeout = 30000
-      expect(timeout).toBe(30000)
-    })
+    fetchMock.mockResolvedValueOnce(respond(200, RESULT))
+    await userEvent.upload(input(), csv())
+    expect(await screen.findByRole('status')).toBeInTheDocument()
   })
 
-  describe('Error Handling', () => {
-    it('should handle 400 Bad Request', () => {
-      const error = {
-        response: {
-          status: 400,
-          data: { detail: 'Arquivo inválido' }
-        }
-      }
-      expect(error.response.status).toBe(400)
-    })
-
-    it('should handle 413 Payload Too Large', () => {
-      const error = {
-        response: {
-          status: 413,
-          data: {}
-        }
-      }
-      expect(error.response.status).toBe(413)
-    })
-
-    it('should handle 500 Server Error', () => {
-      const error = {
-        response: {
-          status: 500,
-          data: {}
-        }
-      }
-      expect(error.response.status).toBe(500)
-    })
-
-    it('should handle timeout error', () => {
-      const error = {
-        code: 'ECONNABORTED'
-      }
-      expect(error.code).toBe('ECONNABORTED')
-    })
+  it('usa mensagem genérica em falha de rede ou resposta sem JSON', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    render(<UploadCard />)
+    await userEvent.upload(input(), csv())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Erro ao enviar arquivo')
   })
 
-  describe('Component Props', () => {
-    it('should have optional onUploadSuccess prop', () => {
-      const props: any = {}
-      expect(props.onUploadSuccess).toBeUndefined()
-    })
+  it('ignora novo arquivo durante um envio', async () => {
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    render(<UploadCard />)
+    fireEvent.drop(dropArea(), { dataTransfer: { files: [csv()] } })
+    await screen.findByText('Enviando arquivo...')
+    fireEvent.drop(dropArea(), { dataTransfer: { files: [csv('outro.csv')] } })
 
-    it('should have optional onUploadError prop', () => {
-      const props: any = {}
-      expect(props.onUploadError).toBeUndefined()
-    })
-
-    it('should accept both props together', () => {
-      const onSuccess = vi.fn()
-      const onError = vi.fn()
-      const props = { onUploadSuccess: onSuccess, onUploadError: onError }
-      
-      expect(props.onUploadSuccess).toBe(onSuccess)
-      expect(props.onUploadError).toBe(onError)
-    })
-  })
-
-  describe('Accessibility', () => {
-    it('should have proper ARIA labels', () => {
-      const ariaLabel = 'Selecionar arquivo CSV'
-      expect(ariaLabel).toBeTruthy()
-    })
-
-    it('should support keyboard navigation', () => {
-      const keys = ['Enter', ' ', 'Tab']
-      expect(keys).toContain('Enter')
-      expect(keys).toContain(' ')
-      expect(keys).toContain('Tab')
-    })
-  })
-
-  describe('Responsive Design', () => {
-    it('should work on mobile (< 768px)', () => {
-      const mobileWidth = 375
-      expect(mobileWidth < 768).toBe(true)
-    })
-
-    it('should work on tablet (768px - 1919px)', () => {
-      const tabletWidth = 768
-      expect(tabletWidth >= 768 && tabletWidth < 1920).toBe(true)
-    })
-
-    it('should work on desktop (1920px+)', () => {
-      const desktopWidth = 1920
-      expect(desktopWidth >= 1920).toBe(true)
-    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

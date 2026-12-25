@@ -1,473 +1,179 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Dashboard from './Dashboard'
+import { Batch } from './dashboardApi'
 
-// Mock fetch
-global.fetch = vi.fn()
+const metrics = (average: number, acceptable: [number, number], ideal: [number, number], outOfRange = 0) => ({
+  average,
+  acceptable_min: acceptable[0],
+  acceptable_max: acceptable[1],
+  ideal_min: ideal[0],
+  ideal_max: ideal[1],
+  count: 20,
+  out_of_range: outOfRange,
+  exceeds_tolerance: outOfRange > 2,
+})
 
-describe('Dashboard Component', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    ;(global.fetch as any).mockClear()
+const COMPLIANCE = {
+  compliance_score: 85,
+  classification: 'ACCEPTABLE',
+  sensor_metrics: {
+    temperature: metrics(25, [20, 30], [24, 26]),
+    ph: metrics(7, [6.5, 7.5], [6.8, 7.2], 20),
+    dissolved_oxygen: metrics(87, [70, 100], [80, 95]),
+    pressure: metrics(5, [4.5, 6], [4.8, 5.5]),
+    agitator_speed: metrics(260, [200, 300], [240, 280]),
+  },
+}
+const PREDICTION = { risk_prediction: 'MEDIUM_RISK', confidence_score: 0.95 }
+
+const batch = (id: number, overrides: Partial<Batch> = {}): Batch => ({
+  id,
+  upload_date: '2026-05-27T10:00:00Z',
+  compliance_score: 85,
+  risk_prediction: 'LOW_RISK',
+  status: 'COMPLETED',
+  ...overrides,
+})
+const batchList = (length: number) => Array.from({ length }, (_, index) => batch(length - index))
+
+const fetchMock = vi.fn()
+
+/** Simula a API; uma resposta nula representa erro 500. */
+const mockApi = (batches: Batch[] | null, compliance: unknown = COMPLIANCE, prediction: unknown = PREDICTION) =>
+  fetchMock.mockImplementation(async (input: string) => {
+    const url = new URL(input, 'http://localhost')
+    let body: unknown = prediction
+    if (url.pathname.endsWith('/batches')) {
+      const skip = Number(url.searchParams.get('skip'))
+      body = batches && batches.slice(skip, skip + Number(url.searchParams.get('limit')))
+    } else if (url.pathname.includes('/compliance/')) {
+      body = compliance
+    }
+    return { ok: body !== null, status: body === null ? 500 : 200, json: async () => body }
   })
 
-  describe('Rendering', () => {
-    it('should render dashboard header', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
+const card = (title: string) => within(screen.getByRole('heading', { name: title }).closest('.kpi-card') as HTMLElement)
+const rowIds = () => screen.queryAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)
 
-      render(<Dashboard />)
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  fetchMock.mockReset()
+})
 
-      await waitFor(() => {
-        expect(screen.getByText('Dashboard Analítico')).toBeInTheDocument()
-        expect(screen.getByText('Monitoramento de Processos de Manufatura')).toBeInTheDocument()
-      })
-    })
+describe('indicadores', () => {
+  it('mostra score, risco, confiança e disclaimer', async () => {
+    mockApi([batch(1)])
+    render(<Dashboard />)
 
-    it('should render KPI cards', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText('Compliance Score')).toBeInTheDocument()
-        expect(screen.getByText('Predição de Risco')).toBeInTheDocument()
-      })
-    })
-
-    it('should render sensor section', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText('Variáveis de Sensores')).toBeInTheDocument()
-      })
-    })
-
-    it('should render batch history section', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText('Histórico de Batches')).toBeInTheDocument()
-      })
-    })
-
-    it('should render disclaimer', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText(/Esta análise é baseada em dados históricos/)).toBeInTheDocument()
-      })
-    })
+    expect(await screen.findByText('ACCEPTABLE')).toBeInTheDocument()
+    expect(card('Predição de Risco').getByText('MEDIUM_RISK')).toBeInTheDocument()
+    expect(screen.getByText('95.0%')).toBeInTheDocument()
+    expect(screen.getByText(/A decisão final sobre ações corretivas é sempre da Supervisão/)).toBeInTheDocument()
   })
 
-  describe('Data Loading', () => {
-    it('should show loading state initially', () => {
-      (global.fetch as any).mockImplementation(() => new Promise(() => {}))
+  it('não sugere processo saudável sem lotes', async () => {
+    mockApi([])
+    render(<Dashboard />)
 
-      render(<Dashboard />)
-
-      expect(screen.getByText('Carregando dashboard...')).toBeInTheDocument()
-    })
-
-    it('should fetch batches on mount', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(global.fetch).toHaveBeenCalledWith('/api/v1/batches')
-      })
-    })
-
-    it('should handle fetch error', async () => {
-      (global.fetch as any).mockRejectedValueOnce(new Error('Network error'))
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText(/Network error/)).toBeInTheDocument()
-      })
-    })
-
-    it('should display retry button on error', async () => {
-      (global.fetch as any).mockRejectedValueOnce(new Error('Network error'))
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText('Tentar Novamente')).toBeInTheDocument()
-      })
-    })
+    expect(await screen.findByText('Nenhum batch enviado')).toBeInTheDocument()
+    expect(screen.getAllByText('Sem dados')).toHaveLength(2)
+    expect(screen.queryByText('ACCEPTABLE')).not.toBeInTheDocument()
+    expect(screen.queryByText('LOW_RISK')).not.toBeInTheDocument()
   })
 
-  describe('Compliance Score Classification', () => {
-    it('should classify score as ACCEPTABLE (80-100)', async () => {
-      const mockBatch = {
-        id: 'batch-1',
-        upload_date: '2026-05-27T10:00:00',
-        compliance_score: 85,
-        risk_prediction: 'LOW_RISK',
-        confidence_score: 0.95,
-        status: 'COMPLETED'
-      }
+  it('avisa quando um indicador falha e mantém o outro', async () => {
+    mockApi([batch(7)], null)
+    render(<Dashboard />)
 
-      ;(global.fetch as any)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [mockBatch]
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ compliance_score: 85 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ risk_prediction: 'LOW_RISK', confidence_score: 0.95 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ readings: [] })
-        })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText('ACCEPTABLE')).toBeInTheDocument()
-      })
-    })
-
-    it('should classify score as WARNING (45-79)', async () => {
-      const mockBatch = {
-        id: 'batch-1',
-        upload_date: '2026-05-27T10:00:00',
-        compliance_score: 70,
-        risk_prediction: 'MEDIUM_RISK',
-        confidence_score: 0.75,
-        status: 'COMPLETED'
-      }
-
-      ;(global.fetch as any)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [mockBatch]
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ compliance_score: 70 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ risk_prediction: 'MEDIUM_RISK', confidence_score: 0.75 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ readings: [] })
-        })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText('WARNING')).toBeInTheDocument()
-      })
-    })
-
-    it('should classify score as CRITICAL (0-44)', async () => {
-      const mockBatch = {
-        id: 'batch-1',
-        upload_date: '2026-05-27T10:00:00',
-        compliance_score: 44,
-        risk_prediction: 'HIGH_RISK',
-        confidence_score: 0.85,
-        status: 'COMPLETED'
-      }
-
-      ;(global.fetch as any)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [mockBatch]
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ compliance_score: 44 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ risk_prediction: 'HIGH_RISK', confidence_score: 0.85 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ readings: [] })
-        })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText('CRITICAL')).toBeInTheDocument()
-      })
-    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('lote 7')
+    expect(card('Compliance Score').getByText('Sem dados')).toBeInTheDocument()
+    expect(card('Predição de Risco').getByText('MEDIUM_RISK')).toBeInTheDocument()
   })
 
-  describe('Filters', () => {
-    it('should filter by status', async () => {
-      const mockBatches = [
-        {
-          id: 'batch-1',
-          upload_date: '2026-05-27T10:00:00',
-          compliance_score: 85,
-          risk_prediction: 'LOW_RISK',
-          confidence_score: 0.95,
-          status: 'COMPLETED'
-        },
-        {
-          id: 'batch-2',
-          upload_date: '2026-05-27T11:00:00',
-          compliance_score: 70,
-          risk_prediction: 'MEDIUM_RISK',
-          confidence_score: 0.75,
-          status: 'PROCESSING'
-        }
-      ]
+  it('permite tentar de novo após falha geral', async () => {
+    mockApi(null)
+    render(<Dashboard />)
+    const retry = await screen.findByRole('button', { name: 'Tentar Novamente' })
 
-      ;(global.fetch as any)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => mockBatches
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ compliance_score: 85 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ risk_prediction: 'LOW_RISK', confidence_score: 0.95 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ readings: [] })
-        })
+    mockApi([batch(1)])
+    await userEvent.click(retry)
 
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        const statusFilter = screen.getByLabelText('Status') as HTMLSelectElement
-        expect(statusFilter).toBeInTheDocument()
-      })
-
-      const statusSelect = screen.getByLabelText('Status') as HTMLSelectElement
-      await userEvent.selectOptions(statusSelect, 'COMPLETED')
-
-      await waitFor(() => {
-        expect(statusSelect.value).toBe('COMPLETED')
-      })
-    })
-
-    it('should filter by score range', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        const scoreSelects = screen.getAllByDisplayValue('Todos')
-        expect(scoreSelects.length).toBeGreaterThan(0)
-      })
-    })
-
-    it('should filter by date range', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        const dateSelects = screen.getAllByDisplayValue('Todos')
-        expect(dateSelects.length).toBeGreaterThan(0)
-      })
-    })
+    expect(await screen.findByText('ACCEPTABLE')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  describe('Pagination', () => {
-    it('should display pagination controls with multiple pages', async () => {
-      const mockBatches = Array.from({ length: 15 }, (_, i) => ({
-        id: `batch-${i}`,
-        upload_date: '2026-05-27T10:00:00',
-        compliance_score: 85,
-        risk_prediction: 'LOW_RISK',
-        confidence_score: 0.95,
-        status: 'COMPLETED'
-      }))
+  it('ignora lote não concluído ao escolher o mais recente', async () => {
+    mockApi([batch(9, { status: 'PROCESSING', compliance_score: null }), batch(8)])
+    render(<Dashboard />)
 
-      ;(global.fetch as any)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => mockBatches
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ compliance_score: 85 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ risk_prediction: 'LOW_RISK', confidence_score: 0.95 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ readings: [] })
-        })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText(/Página 1 de 2/)).toBeInTheDocument()
-      })
-    })
-
-    it('should navigate between pages', async () => {
-      const mockBatches = Array.from({ length: 15 }, (_, i) => ({
-        id: `batch-${i}`,
-        upload_date: '2026-05-27T10:00:00',
-        compliance_score: 85,
-        risk_prediction: 'LOW_RISK',
-        confidence_score: 0.95,
-        status: 'COMPLETED'
-      }))
-
-      ;(global.fetch as any)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => mockBatches
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ compliance_score: 85 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ risk_prediction: 'LOW_RISK', confidence_score: 0.95 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ readings: [] })
-        })
-
-      render(<Dashboard />)
-
-      await waitFor(() => {
-        expect(screen.getByText(/Página 1 de 2/)).toBeInTheDocument()
-      })
-
-      const nextButton = screen.getByText('Próxima →')
-      await userEvent.click(nextButton)
-
-      await waitFor(() => {
-        expect(screen.getByText(/Página 2 de 2/)).toBeInTheDocument()
-      })
-    })
+    await screen.findByText('ACCEPTABLE')
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/compliance/8')
   })
 
-  describe('Sensor Data Display', () => {
-    it('should display sensor values', async () => {
-      const mockBatch = {
-        id: 'batch-1',
-        upload_date: '2026-05-27T10:00:00',
-        compliance_score: 85,
-        risk_prediction: 'LOW_RISK',
-        confidence_score: 0.95,
-        status: 'COMPLETED',
-        sensor_data: {
-          temperature: 32.5,
-          ph: 7.2,
-          dissolved_oxygen: 75.5,
-          pressure: 5.2,
-          agitator_speed: 250
-        }
-      }
+  it('sinaliza sensor que oscila fora da faixa com média normal', async () => {
+    mockApi([batch(1)])
+    render(<Dashboard />)
 
-      ;(global.fetch as any)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [mockBatch]
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ compliance_score: 85 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ risk_prediction: 'LOW_RISK', confidence_score: 0.95 })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ readings: [] })
-        })
+    const sensor = (await screen.findByText('7.00')).closest('.sensor-card') as HTMLElement
+    expect(sensor.querySelector('.range-fill')).toHaveStyle({ backgroundColor: 'var(--critical-fg)' })
+    expect(sensor).toHaveTextContent('20 de 20 leituras fora da faixa aceitável')
+  })
+})
 
-      render(<Dashboard />)
+describe('histórico', () => {
+  it('carrega além do limite de uma página da API', async () => {
+    mockApi(batchList(501))
+    render(<Dashboard />)
 
-      await waitFor(() => {
-        expect(screen.getByText('Temperatura')).toBeInTheDocument()
-        expect(screen.getByText('pH')).toBeInTheDocument()
-        expect(screen.getByText('Oxigênio Dissolvido')).toBeInTheDocument()
-        expect(screen.getByText('Pressão')).toBeInTheDocument()
-        expect(screen.getByText('Velocidade do Agitador')).toBeInTheDocument()
-      })
-    })
+    expect(await screen.findByText('Página 1 de 51')).toBeInTheDocument()
   })
 
-  describe('Empty State', () => {
-    it('should display empty state when no batches found', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
+  it('mantém a página atual na atualização automática', async () => {
+    vi.useFakeTimers()
+    mockApi(batchList(15))
+    render(<Dashboard refreshInterval={1000} />)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    act(() => screen.getByText('Próxima →').click())
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument()
 
-      render(<Dashboard />)
+    await act(() => vi.advanceTimersByTimeAsync(1000))
 
-      await waitFor(() => {
-        expect(screen.getByText(/Nenhum batch encontrado/)).toBeInTheDocument()
-      })
-    })
+    expect(fetchMock.mock.calls.filter(([url]) => url.includes('/batches')).length).toBe(2)
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument()
   })
 
-  describe('Props', () => {
-    it('should accept refreshInterval prop', async () => {
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => []
-      })
+  it('volta à primeira página ao filtrar', async () => {
+    mockApi(batchList(25))
+    render(<Dashboard />)
+    await userEvent.click(await screen.findByText('Próxima →'))
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'COMPLETED')
 
-      render(<Dashboard refreshInterval={60000} />)
+    expect(screen.getByText('Página 1 de 3')).toBeInTheDocument()
+  })
 
-      await waitFor(() => {
-        expect(screen.getByText('Dashboard Analítico')).toBeInTheDocument()
-      })
-    })
+  it.each([
+    ['ACCEPTABLE', ['4']],
+    ['WARNING', ['3']],
+    ['CRITICAL', ['2']],
+  ])('filtra por score %s sem incluir lotes sem score', async (range, expected) => {
+    mockApi([80, 45, 44.99, null].map((score, index) => batch(4 - index, { compliance_score: score })))
+    render(<Dashboard />)
+    await userEvent.selectOptions(await screen.findByLabelText('Score'), range)
+
+    expect(rowIds()).toEqual(expected)
+  })
+
+  it('filtra por período', async () => {
+    mockApi([batch(2, { upload_date: new Date().toISOString() }), batch(1, { upload_date: '2020-01-01T00:00:00Z' })])
+    render(<Dashboard />)
+    await userEvent.selectOptions(await screen.findByLabelText('Período'), 'today')
+
+    expect(rowIds()).toEqual(['2'])
   })
 })

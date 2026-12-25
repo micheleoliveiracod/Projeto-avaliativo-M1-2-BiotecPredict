@@ -27,8 +27,8 @@ describe('Filters and Pagination E2E Tests', () => {
     });
 
     it('should filter by compliance score range', () => {
-      cy.get('#score-filter').select('acceptable');
-      cy.get('#score-filter').should('have.value', 'acceptable');
+      cy.get('#score-filter').select('ACCEPTABLE');
+      cy.get('#score-filter').should('have.value', 'ACCEPTABLE');
       cy.get('.table-container').should('be.visible');
     });
 

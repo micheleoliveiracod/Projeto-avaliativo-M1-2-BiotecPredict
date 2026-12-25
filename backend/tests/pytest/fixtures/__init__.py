@@ -1,1 +1,0 @@
-# Fixtures customizadas do BiotecPredict

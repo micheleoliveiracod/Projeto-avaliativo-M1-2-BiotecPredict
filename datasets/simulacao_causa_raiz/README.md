@@ -57,8 +57,8 @@ Script: [`gerar_dataset.py`](gerar_dataset.py). Cada lote é uma série de leitu
 `CSVProcessor` do BiotecPredict) que opera normal por um período, então o(s) sensor(es) da causa-
 raiz fazem uma transição rápida até um valor de desvio e **persistem** nele até o fim do lote —
 como uma falha real de equipamento que não se autocorrige sozinha. Isso é necessário porque o
-`MLModel.predict()` real usa a **média do lote inteiro** por sensor como feature (não linha a
-linha); um desvio que só aparece no fim do lote fica diluído na média e não é detectado — nada a
+`MLModel.predict()` real só conta um sensor como fora quando **mais de 10% das leituras** do lote
+saem da faixa aceitável; um desvio que só aparece no fim do lote pode não ser detectado — nada a
 ver com um método de cálculo diferente, é só desenhar o dado bruto de forma realista o bastante
 para o cálculo real do BiotecPredict, sem nenhuma alteração, conseguir enxergá-lo.
 
@@ -78,32 +78,32 @@ python datasets/simulacao_causa_raiz/gerar_dataset.py
 
 Resultado obtido rodando cada CSV pelo `ComplianceService.calculate_compliance_score` +
 `MLModel.predict` reais (mesmo procedimento de validação do
-`backend/tests/fixtures/csv/README.md`), em 2026-07-19.
+`backend/tests/fixtures/csv/README.md`), em 2026-12-24.
 
 ### ✅ Lotes aprovados (5) — sem desvio, só ruído normal de processo
 
 | Arquivo | Linhas | Score | Classificação | Risco ML (confiança) |
 |---|---|---|---|---|
-| `aprovado_01_lote_ideal_alta_estabilidade.csv` | 60 | 98.91 | ACCEPTABLE | LOW_RISK (0.999) |
-| `aprovado_02_lote_ideal_operacao_padrao.csv` | 60 | 98.91 | ACCEPTABLE | LOW_RISK (0.999) |
-| `aprovado_03_lote_ideal_ciclo_longo.csv` | 96 | 98.86 | ACCEPTABLE | LOW_RISK (0.999) |
-| `aprovado_04_lote_aceitavel_leve_variacao.csv` | 60 | 98.81 | ACCEPTABLE | LOW_RISK (0.999) |
-| `aprovado_05_lote_aceitavel_borda_inferior.csv` | 60 | 96.83 | ACCEPTABLE | LOW_RISK (0.999) |
+| `aprovado_01_lote_ideal_alta_estabilidade.csv` | 60 | 98.91 | ACCEPTABLE | LOW_RISK (1.0) |
+| `aprovado_02_lote_ideal_operacao_padrao.csv` | 60 | 98.91 | ACCEPTABLE | LOW_RISK (1.0) |
+| `aprovado_03_lote_ideal_ciclo_longo.csv` | 96 | 98.86 | ACCEPTABLE | LOW_RISK (1.0) |
+| `aprovado_04_lote_aceitavel_leve_variacao.csv` | 60 | 98.81 | ACCEPTABLE | LOW_RISK (1.0) |
+| `aprovado_05_lote_aceitavel_borda_inferior.csv` | 60 | 96.83 | ACCEPTABLE | LOW_RISK (1.0) |
 
 ### ⚠️ Lotes com desvio (10) — cada um com UMA causa-raiz física plausível
 
 | Arquivo | Causa-raiz simulada | Sensor(es) afetado(s) | Linhas | Score | Classificação | Risco ML (confiança) |
 |---|---|---|---|---|---|---|
-| `desvio_01_contaminacao_ph_temp_od.csv` | Contaminação microbiana / meio de cultura ruim | pH + temperatura + OD (cluster correlacionado) | 72 | 48.31 | WARNING | **HIGH_RISK** (0.559) |
-| `desvio_02_bomba_dosadora_base_ph_alto.csv` | Falha na bomba dosadora de base (excesso de titulação) | pH (isolado) | 60 | 84.13 | ACCEPTABLE | MEDIUM_RISK (1.000) |
-| `desvio_03_bomba_dosadora_acido_ph_baixo.csv` | Falha na bomba dosadora de ácido (excesso de titulação) | pH (isolado) | 60 | 84.53 | ACCEPTABLE | MEDIUM_RISK (0.947) |
-| `desvio_04_falha_aquecimento_temp_alta.csv` | Falha no sistema de aquecimento (jaqueta térmica presa ligada) | temperatura (isolado) | 64 | 84.65 | ACCEPTABLE | MEDIUM_RISK (0.971) |
-| `desvio_05_drift_sensor_temperatura.csv` | Deriva de calibração do sensor/controlador de temperatura (drift do termopar) | temperatura (isolado, subida lenta e gradual desde o início) | 68 | 83.96 | ACCEPTABLE | MEDIUM_RISK (0.971) |
-| `desvio_06_agitador_rpm_baixo_od_baixo.csv` | Agitador configurado com RPM muito baixo | agitador + OD (par correlacionado — menos mistura/aeração) | 70 | 71.32 | WARNING | MEDIUM_RISK (0.946) |
-| `desvio_07_agitador_rpm_alto_config_errada.csv` | Erro de configuração do operador (RPM acima do programado) | agitador (isolado) | 58 | 84.36 | ACCEPTABLE | MEDIUM_RISK (0.940) |
-| `desvio_08_valvula_contrapressao_pressao_alta.csv` | Válvula de contrapressão travada/mal ajustada | pressão (isolado) | 62 | 84.56 | ACCEPTABLE | MEDIUM_RISK (1.000) |
-| `desvio_09_vazamento_pressao_baixa.csv` | Vazamento na linha/vedação do reator | pressão (isolado) | 62 | 84.56 | ACCEPTABLE | MEDIUM_RISK (0.935) |
-| `desvio_10_falha_aeracao_od_baixo_isolado.csv` | Falha no suprimento de ar (compressor/fluxo insuficiente na fonte de ar, não na agitação) | OD (isolado — agitador permanece normal) | 66 | 85.04 | ACCEPTABLE | MEDIUM_RISK (0.724) |
+| `desvio_01_contaminacao_ph_temp_od.csv` | Contaminação microbiana / meio de cultura ruim | pH + temperatura + OD (cluster correlacionado) | 72 | 48.31 | WARNING | **HIGH_RISK** (1.0) |
+| `desvio_02_bomba_dosadora_base_ph_alto.csv` | Falha na bomba dosadora de base (excesso de titulação) | pH (isolado) | 60 | 84.13 | ACCEPTABLE | MEDIUM_RISK (1.0) |
+| `desvio_03_bomba_dosadora_acido_ph_baixo.csv` | Falha na bomba dosadora de ácido (excesso de titulação) | pH (isolado) | 60 | 84.53 | ACCEPTABLE | MEDIUM_RISK (1.0) |
+| `desvio_04_falha_aquecimento_temp_alta.csv` | Falha no sistema de aquecimento (jaqueta térmica presa ligada) | temperatura (isolado) | 64 | 84.65 | ACCEPTABLE | MEDIUM_RISK (1.0) |
+| `desvio_05_drift_sensor_temperatura.csv` | Deriva de calibração do sensor/controlador de temperatura (drift do termopar) | temperatura (isolado, subida lenta e gradual desde o início) | 68 | 83.96 | ACCEPTABLE | MEDIUM_RISK (1.0) |
+| `desvio_06_agitador_rpm_baixo_od_baixo.csv` | Agitador configurado com RPM muito baixo | agitador + OD (par correlacionado — menos mistura/aeração) | 70 | 71.32 | WARNING | MEDIUM_RISK (1.0) |
+| `desvio_07_agitador_rpm_alto_config_errada.csv` | Erro de configuração do operador (RPM acima do programado) | agitador (isolado) | 58 | 84.36 | ACCEPTABLE | MEDIUM_RISK (1.0) |
+| `desvio_08_valvula_contrapressao_pressao_alta.csv` | Válvula de contrapressão travada/mal ajustada | pressão (isolado) | 62 | 84.56 | ACCEPTABLE | MEDIUM_RISK (1.0) |
+| `desvio_09_vazamento_pressao_baixa.csv` | Vazamento na linha/vedação do reator | pressão (isolado) | 62 | 84.56 | ACCEPTABLE | MEDIUM_RISK (1.0) |
+| `desvio_10_falha_aeracao_od_baixo_isolado.csv` | Falha no suprimento de ar (compressor/fluxo insuficiente na fonte de ar, não na agitação) | OD (isolado — agitador permanece normal) | 66 | 85.04 | ACCEPTABLE | MEDIUM_RISK (1.0) |
 
 **Leitura do resultado:** `desvio_01` é o único cenário com 3 sensores fora — deliberado, é o caso
 fisiológico real em que uma única causa (contaminação) move 3 parâmetros pela mesma razão. Pela

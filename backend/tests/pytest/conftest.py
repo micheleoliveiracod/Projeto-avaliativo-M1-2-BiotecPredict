@@ -8,6 +8,7 @@ Fornece:
 - sample_batch_data / sample_sensor_readings: dados de exemplo
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -16,18 +17,22 @@ ROOT = Path(__file__).parent.parent.parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Impede que os testes toquem o banco local.
+os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+
+from datetime import datetime
+
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from fastapi.testclient import TestClient
-from datetime import datetime
 
 from backend.db.database import Base, get_db
 from backend.main import app
 
-
 # ── Fixtures de banco de dados ────────────────────────────────────────────────
+
 
 @pytest.fixture(scope="function")
 def test_engine():
@@ -64,6 +69,7 @@ def client(db_session):
     TestClient FastAPI com get_db sobrescrito para usar o banco de teste.
     Garante isolamento completo entre testes.
     """
+
     def override_get_db():
         try:
             yield db_session
@@ -77,6 +83,7 @@ def client(db_session):
 
 
 # ── Fixtures de dados de exemplo ─────────────────────────────────────────────
+
 
 @pytest.fixture(scope="function")
 def sample_batch_data() -> dict:

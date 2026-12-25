@@ -48,7 +48,7 @@
 .retry-button {
   min-height: var(--control-height);
   background-color: var(--critical-fg);
-  color: white;
+  color: var(--on-accent);
   border: 1px solid var(--critical-fg);
   padding: 0 1rem;
   border-radius: var(--radius-sm);
@@ -162,7 +162,7 @@
 
 /* Compliance Card */
 .compliance-card {
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid var(--accent-border);
 }
 
 .score-display {
@@ -209,7 +209,7 @@
 
 /* Risk Card */
 .risk-card {
-  border-left: 4px solid var(--accent-art);
+  border-left: 4px solid var(--accent-border);
 }
 
 .risk-display {
@@ -322,6 +322,13 @@
   margin: 0 0 0.5rem 0;
 }
 
+.range-alert {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--critical-fg);
+  margin: 0 0 0.5rem 0;
+}
+
 .range-bar {
   width: 100%;
   height: 8px;
@@ -384,7 +391,7 @@
 .filter-select:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px #ddd8f5;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 /* Table Container */
