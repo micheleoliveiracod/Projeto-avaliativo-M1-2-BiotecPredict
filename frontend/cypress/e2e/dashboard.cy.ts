@@ -43,6 +43,17 @@ describe('Dashboard Page E2E Tests', () => {
     });
   });
 
+  it('should show details of a batch chosen in the history', () => {
+    cy.get('table.batch-table tbody tr').last().as('row');
+    cy.get('@row').find('.batch-id').invoke('text').then((id) => {
+      cy.get('@row').contains('button', 'Ver detalhes').click();
+      cy.contains(`Lote ${id}, enviado em`).should('be.visible');
+      cy.contains(/^(ACCEPTABLE|WARNING|CRITICAL)$/).should('be.visible');
+      cy.contains('button', 'Ver lote mais recente').click();
+      cy.contains('button', 'Ver lote mais recente').should('not.exist');
+    });
+  });
+
   it('should display navigation menu', () => {
     cy.get('nav').within(() => {
       cy.contains('a', 'Upload').should('be.visible');

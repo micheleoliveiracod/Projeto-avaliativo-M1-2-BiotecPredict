@@ -126,6 +126,61 @@ describe('indicadores', () => {
   })
 })
 
+describe('detalhes de um lote', () => {
+  it('mostra os indicadores do lote escolhido e volta ao mais recente', async () => {
+    mockApi(batchList(3))
+    render(<Dashboard />)
+    expect(await screen.findByText(/^Lote 3, enviado em/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ver detalhes do lote 1' }))
+
+    expect(await screen.findByText(/^Lote 1, enviado em/)).toHaveFocus()
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/compliance/1')
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/prediction/1')
+    expect(screen.getByRole('button', { name: 'Ver detalhes do lote 1' })).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ver lote mais recente' }))
+
+    expect(await screen.findByText(/^Lote 3, enviado em/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ver lote mais recente' })).not.toBeInTheDocument()
+  })
+
+  it('mantém o lote escolhido na atualização automática', async () => {
+    vi.useFakeTimers()
+    mockApi(batchList(3))
+    render(<Dashboard refreshInterval={1000} />)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    act(() => screen.getByRole('button', { name: 'Ver detalhes do lote 2' }).click())
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    mockApi(batchList(4))
+
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+
+    expect(rowIds()).toContain('4')
+    expect(screen.getByText(/^Lote 2, enviado em/)).toBeInTheDocument()
+  })
+
+  it('descarta a resposta atrasada de um lote anterior', async () => {
+    mockApi(batchList(3))
+    render(<Dashboard />)
+    await screen.findByText(/^Lote 3, enviado em/)
+    const respond = fetchMock.getMockImplementation()!
+    let release = () => {}
+    const delay = new Promise<void>((resolve) => (release = resolve))
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/compliance/1')) await delay
+      return respond(url)
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ver detalhes do lote 1' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ver detalhes do lote 2' }))
+    await screen.findByText(/^Lote 2, enviado em/)
+    await act(async () => release())
+
+    expect(screen.getByText(/^Lote 2, enviado em/)).toBeInTheDocument()
+  })
+})
+
 describe('histórico', () => {
   it('carrega além do limite de uma página da API', async () => {
     mockApi(batchList(501))
@@ -152,7 +207,7 @@ describe('histórico', () => {
     mockApi(batchList(25))
     render(<Dashboard />)
     await userEvent.click(await screen.findByText('Próxima →'))
-    await userEvent.selectOptions(screen.getByLabelText('Status'), 'COMPLETED')
+    await userEvent.selectOptions(screen.getByLabelText('Score'), 'ACCEPTABLE')
 
     expect(screen.getByText('Página 1 de 3')).toBeInTheDocument()
   })

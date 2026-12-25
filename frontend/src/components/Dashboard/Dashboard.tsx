@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Batch, DashboardData, SensorMetrics, fetchDashboard } from './dashboardApi'
 import './Dashboard.css'
 
-/** Painel com os indicadores do último lote concluído e o histórico de lotes. */
+/** Painel com os indicadores de um lote, por padrão o último concluído, e o histórico de lotes. */
 
 type Tone = 'ok' | 'warn' | 'critical' | 'neutral'
 
@@ -13,8 +13,8 @@ interface DashboardProps {
 const ITEMS_PER_PAGE = 10
 const DAY_MS = 24 * 60 * 60 * 1000
 const NO_DATA = 'Sem dados'
-const EMPTY_DATA: DashboardData = { batches: [], compliance: null, prediction: null, error: null }
-const INITIAL_FILTERS = { status: 'all', scoreRange: 'all', dateRange: 'all' }
+const EMPTY_DATA: DashboardData = { batches: [], batch: null, compliance: null, prediction: null, error: null }
+const INITIAL_FILTERS = { scoreRange: 'all', dateRange: 'all' }
 
 const SENSORS = [
   { key: 'temperature', name: 'Temperatura', unit: '°C', decimals: 1 },
@@ -180,11 +180,17 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
   const [isLoading, setIsLoading] = useState(true)
   const [filters, setFilters] = useState(INITIAL_FILTERS)
   const [requestedPage, setRequestedPage] = useState(1)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const lastRequest = useRef(0)
+  const batchHeading = useRef<HTMLParagraphElement>(null)
 
   const refresh = useCallback(async () => {
+    const request = ++lastRequest.current
     try {
-      setData(await fetchDashboard())
+      const loaded = await fetchDashboard(selectedId)
+      if (request === lastRequest.current) setData(loaded)
     } catch {
+      if (request !== lastRequest.current) return
       // Indicadores antigos são ocultados para não sugerir um estado que não foi confirmado.
       setData(({ batches }) => ({
         ...EMPTY_DATA,
@@ -194,7 +200,7 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [selectedId])
 
   useEffect(() => {
     refresh()
@@ -205,6 +211,11 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
   const changeFilter = (name: keyof typeof INITIAL_FILTERS) => (value: string) => {
     setFilters((current) => ({ ...current, [name]: value }))
     setRequestedPage(1)
+  }
+
+  const showBatch = (id: number | null) => {
+    setSelectedId(id)
+    batchHeading.current?.focus()
   }
 
   if (isLoading) {
@@ -218,12 +229,10 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
     )
   }
 
-  const { batches, compliance, prediction, error } = data
+  const { batches, batch: shownBatch, compliance, prediction, error } = data
   const filteredBatches = batches.filter(
     (batch) =>
-      (filters.status === 'all' || batch.status === filters.status) &&
-      matchesScore(batch, filters.scoreRange) &&
-      matchesDate(batch, filters.dateRange),
+      matchesScore(batch, filters.scoreRange) && matchesDate(batch, filters.dateRange),
   )
   const totalPages = Math.max(1, Math.ceil(filteredBatches.length / ITEMS_PER_PAGE))
   const currentPage = Math.min(requestedPage, totalPages)
@@ -247,6 +256,19 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
           </button>
         </div>
       )}
+
+      <div className="shown-batch">
+        <p className="shown-batch-title" ref={batchHeading} tabIndex={-1} aria-live="polite">
+          {shownBatch
+            ? `Lote ${shownBatch.id}, enviado em ${formatDate(shownBatch.upload_date)}`
+            : 'Nenhum lote em exibição'}
+        </p>
+        {selectedId !== null && (
+          <button className="secondary-button" onClick={() => showBatch(null)}>
+            Ver lote mais recente
+          </button>
+        )}
+      </div>
 
       <div className="kpi-row">
         <div className="kpi-card compliance-card">
@@ -309,17 +331,6 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
 
         <div className="filters-row">
           <FilterSelect
-            id="status-filter"
-            label="Status"
-            value={filters.status}
-            onChange={changeFilter('status')}
-            options={[
-              ['COMPLETED', 'Concluído'],
-              ['PROCESSING', 'Processando'],
-              ['FAILED', 'Falha'],
-            ]}
-          />
-          <FilterSelect
             id="score-filter"
             label="Score"
             value={filters.scoreRange}
@@ -353,11 +364,12 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
                   <th>Compliance Score</th>
                   <th>Predição de Risco</th>
                   <th>Status</th>
+                  <th>Detalhes</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleBatches.map((batch) => (
-                  <tr key={batch.id} className="table-row">
+                  <tr key={batch.id} className={batch.id === shownBatch?.id ? 'table-row shown' : 'table-row'}>
                     <td className="table-cell batch-id">{batch.id}</td>
                     <td className="table-cell">{formatDate(batch.upload_date)}</td>
                     <td className="table-cell">
@@ -380,6 +392,16 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
                     <td className="table-cell">
                       <span className="status-badge">{batch.status}</span>
                     </td>
+                    <td className="table-cell">
+                      <button
+                        className="secondary-button"
+                        aria-label={`Ver detalhes do lote ${batch.id}`}
+                        aria-pressed={batch.id === shownBatch?.id}
+                        onClick={() => showBatch(batch.id)}
+                      >
+                        Ver detalhes
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -396,7 +418,7 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
         {totalPages > 1 && (
           <div className="pagination">
             <button
-              className="pagination-button"
+              className="secondary-button"
               onClick={() => setRequestedPage(currentPage - 1)}
               disabled={currentPage === 1}
             >
@@ -406,7 +428,7 @@ const Dashboard: React.FC<DashboardProps> = ({ refreshInterval = 30000 }) => {
               Página {currentPage} de {totalPages}
             </div>
             <button
-              className="pagination-button"
+              className="secondary-button"
               onClick={() => setRequestedPage(currentPage + 1)}
               disabled={currentPage === totalPages}
             >

@@ -1,6 +1,6 @@
 # Dashboard
 
-Indicadores do lote concluído mais recente e histórico de lotes.
+Indicadores de um lote e histórico de lotes. Por padrão, mostra o lote concluído mais recente.
 
 ## Uso
 
@@ -19,7 +19,7 @@ import Dashboard from '../../components/Dashboard/Dashboard'
 - **Compliance Score:** valor e classificação (`ACCEPTABLE`, `WARNING`, `CRITICAL`)
 - **Predição de Risco:** classe e confiança. A confiança não é a probabilidade de o lote falhar
 - **Sensores:** média, faixas ideal e aceitável. O card fica vermelho quando mais de 10% das leituras saem da faixa aceitável
-- **Histórico:** 10 lotes por página, com filtros por status, score e período
+- **Histórico:** 10 lotes por página, com filtros por score e período. "Ver detalhes" troca o lote em exibição; "Ver lote mais recente" volta ao padrão
 - **Disclaimer:** sempre visível
 
 ## Dados
