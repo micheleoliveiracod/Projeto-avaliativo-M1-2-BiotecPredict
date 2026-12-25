@@ -11,11 +11,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/ ./backend/
 
-ENV DATABASE_URL=sqlite:///./data/biotecpredict.db
-ENV ENVIRONMENT=production
+ENV DATABASE_URL=sqlite:///./data/Biotecpredict.db
 ENV PYTHONUNBUFFERED=1
 
-RUN mkdir -p /app/data /app/backend/ml/models
+RUN mkdir -p /app/data
 
 EXPOSE 8000
 

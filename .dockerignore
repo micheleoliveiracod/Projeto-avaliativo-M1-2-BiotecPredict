@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/dist
+**/coverage
+**/htmlcov
+**/__pycache__
+**/.pytest_cache
+**/.env
+**/*.db
+**/*.pkl
+backend/tests

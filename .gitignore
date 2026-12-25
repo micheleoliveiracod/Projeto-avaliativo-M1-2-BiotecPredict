@@ -10,6 +10,7 @@ __pycache__/
 .Python
 env/
 venv/
+.venv/
 ENV/
 
 # IDE
@@ -56,3 +57,14 @@ htmlcov/
 # Arquivos pessoais/curso
 *.pdf
 
+
+# Segredos e certificados: só os exemplos são versionados
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.db-*
+*.sqlite3
+.claude/settings.local.json

@@ -7,16 +7,14 @@ services:
       dockerfile: deploy/Dockerfile.backend
     container_name: biotecpredict-backend
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       # Bind mount (não volume nomeado): o banco fica em backend/data/Biotecpredict.db
       # no host, um arquivo real e acessível fora do Docker (ex: DB Browser for SQLite),
       # no mesmo caminho usado por padrão quando o backend roda localmente sem Docker.
       - ../backend/data:/app/data
-      - biotecpredict_models:/app/backend/ml/models
     environment:
       - DATABASE_URL=sqlite:///./data/Biotecpredict.db
-      - ENVIRONMENT=production
     restart: unless-stopped
     networks:
       - biotecpredict-net
@@ -34,9 +32,6 @@ services:
     restart: unless-stopped
     networks:
       - biotecpredict-net
-
-volumes:
-  biotecpredict_models:
 
 networks:
   biotecpredict-net:
