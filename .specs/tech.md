@@ -27,10 +27,10 @@ Definição das tecnologias utilizadas no projeto. Onde a tecnologia específica
 | **Node.js** | Runtime de build e testes do frontend | 20+ |
 | **React** | Framework principal do frontend | 18+ |
 | **TypeScript** | Tipagem estática | 5.0+ |
-| **Vite** | Build tool rápido | 5.0+ |
+| **Vite** | Build tool rápido | 6.4+ |
 | **CSS com tokens** | `styles/tokens.css`, CSS Modules e CSS por componente (ver `frontend/DESIGN.md`) | — |
 | **React Router** | Rotas `/` e `/dashboard` | 7+ |
-| **Vitest** | Testes unitários | 1.0+ |
+| **Vitest** | Testes unitários | 4.1+ |
 | **Cypress** | Testes E2E | 13+ |
 
 ---

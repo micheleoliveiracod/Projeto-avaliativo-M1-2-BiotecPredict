@@ -97,7 +97,7 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 
 12. **Testes Automatizados** ✅
     - **Backend:** 187 testes pytest (unidade, serviços, repositórios, banco, API e fixtures CSV), com 96% de cobertura
-    - **Frontend:** 20 testes Vitest, com 78% de cobertura, e 17 testes E2E Cypress
+    - **Frontend:** 20 testes Vitest, com 82% de cobertura, e 17 testes E2E Cypress
     - Fixtures CSV compartilhadas em `backend/tests/fixtures/csv/`, organizadas por propósito: `control/` (comportamento correto), `bugs/` (regressão dos bugs de cálculo corrigidos), `rejected/` (HTTP 400 esperado), `performance/` (teste de carga) — ver `tests/fixtures/csv/README.md`
     - Coleção Postman em `docs/postman/BiotecPredict.postman_collection.json` (testes automatizados em cada request)
     - Cobertura mínima: 70%
