@@ -107,9 +107,9 @@ O valor é limitado entre 0 e 100.
 
 | Score | Classificação | Significado operacional |
 |---|---|---|
-| 80 – 100 | **ACCEPTABLE** | Todos os sensores dentro da faixa aceitável. Processo em condição normal. |
-| 45 – 79 | **WARNING** | 1 a 2 sensores fora da faixa aceitável. Atenção e investigação recomendadas. |
-| 0 – 44 | **CRITICAL** | 3 ou mais sensores fora da faixa. Intervenção imediata necessária. |
+| 80 – 100 | **ACCEPTABLE** | Leituras, em média, próximas do ideal. Ainda pode haver um sensor fora da faixa: confira o risco e `anomalous_readings`. |
+| 45 – 79 | **WARNING** | Processo afastado do ideal, em geral com 1 a 2 sensores fora da faixa. Investigar. |
+| 0 – 44 | **CRITICAL** | Qualidade seriamente comprometida, em geral com vários sensores fora da faixa. Intervir. |
 
 > **Por que o limiar de WARNING é 45 e não 60?** Com 2 dos 5 sensores fora da faixa (score 0 cada um), a média dos 5 sensores chega a aproximadamente 57–60. Um limiar de WARNING em 60 tornaria esse cenário CRITICAL, o que seria semanticamente incorreto para um problema que afeta apenas 2 de 5 variáveis. O limiar 45 garante que cenários com 1–2 sensores fora sejam corretamente classificados como WARNING.
 
@@ -123,48 +123,35 @@ Um Score alto (≥ 80) significa que todos os cinco sensores estão operando pr�
 
 ### O que é
 
-A Predição de Risco é um indicador **probabilístico**, gerado por um modelo de Machine Learning (RandomForestClassifier, implementado em `backend/ml/model.py`). Diferente do Compliance Score, o modelo **aprende padrões** a partir de dados históricos sintéticos e generaliza esse aprendizado para classificar novos batches.
+A Predição de Risco é um indicador **probabilístico**, gerado por um modelo de Machine Learning (RandomForestClassifier, implementado em `backend/ml/model.py`). O modelo é treinado com dados sintéticos que cobrem todas as combinações de sensores dentro e fora da faixa.
 
-O resultado é uma **classe de risco** (LOW_RISK, MEDIUM_RISK ou HIGH_RISK) acompanhada de um **percentual de confiança** — a probabilidade que o modelo atribui à classe predita.
+O resultado é uma **classe de risco** (LOW_RISK, MEDIUM_RISK ou HIGH_RISK) acompanhada de um **percentual de confiança**.
 
 ### Como é calculado
 
-O modelo recebe como entrada a **média de cada sensor** ao longo de todas as leituras do batch (5 valores numéricos no total) e retorna a classe de maior probabilidade segundo o ensemble de 200 árvores de decisão.
+Um sensor conta como fora quando **mais de 10% das suas leituras** saem da faixa aceitável (`OUT_OF_RANGE_TOLERANCE`, em `backend/sensors.py`). Assim, uma leitura isolada em 10 não altera o risco, mas um desvio persistente ou uma oscilação altera. O modelo recebe esses cinco indicadores (0 ou 1) e retorna a classe mais votada por 100 árvores de decisão.
 
 ```
-Entrada: [avg_temperatura, avg_ph, avg_do, avg_pressão, avg_agitador]
+Entrada: [temperatura_fora, ph_fora, do_fora, pressão_fora, agitador_fora]
 Saída:   (classe_de_risco, confiança_0_a_1)
 ```
 
 O critério aprendido pelo modelo reflete o número de sensores com valores fora da faixa aceitável:
 
-| Sensores fora da faixa | Classe | Confiança típica observada |
-|---|---|---|
-| 0 | **LOW_RISK** | ~99,8% |
-| 1 a 2 | **MEDIUM_RISK** | ~97,9% |
-| 3 ou mais | **HIGH_RISK** | ~99,3% |
+| Sensores com mais de 10% das leituras fora | Classe |
+|---|---|
+| 0 | **LOW_RISK** |
+| 1 a 2 | **MEDIUM_RISK** |
+| 3 ou mais | **HIGH_RISK** |
 
-> **O que significa a confiança?** É a fração de árvores do RandomForest que votaram na classe predita. Confiança de 99,3% significa que ~199 de 200 árvores concordaram com a classificação. Não é uma medida de conformidade do processo — é a certeza do modelo sobre sua própria predição. Valores atualizados em 2026-07-19 após retreinar o modelo com mais dados sintéticos (500→15.000 amostras) — ver seção 8.1.
+> **O que significa a confiança?** A confiança é a fração de árvores que votaram na classe. Como o rótulo de treino é uma regra exata (contagem de sensores fora), ela fica sempre próxima de 100%. **Não é** a probabilidade de o lote falhar: estimar isso exigiria lotes reais com desfecho conhecido.
 
 ### Treinamento do modelo
 
-O modelo é treinado com dados sintéticos gerados na inicialização, quando nenhum modelo salvo é encontrado (`backend/ml/models/`). O conjunto de treino é composto por:
+O modelo é treinado em memória no primeiro uso, em menos de um segundo, com as 32 combinações possíveis de sensores dentro e fora da faixa. Nada é salvo em disco, portanto o modelo sempre corresponde ao código em execução.
 
-| Classe | Composição | Proporção |
-|---|---|---|
-| LOW_RISK | Todos os sensores dentro da faixa aceitável | 50% |
-| MEDIUM_RISK | Metade com 1 sensor fora, metade com 2 | 30% |
-| HIGH_RISK | Distribuído entre 3, 4 e 5 sensores fora | 20% |
-
-> **Por que essa distribuição?** Uma versão anterior do modelo treinava MEDIUM_RISK com apenas 1 sensor fora e HIGH_RISK com exatamente 3, criando um gap no espaço de features para cenários com 2 ou 4–5 sensores fora da faixa. Isso prejudicava a confiança nas predições dos CSVs de teste. O gap foi identificado nos testes de validação e corrigido — ver [`docs/prompts/03-refatoracao.md`](prompts/03-refatoracao.md), Refatoração 2.
-
-> **Limitação: o treino não tem noção de causa-raiz.** Ao montar cada amostra sintética, o(s)
-> sensor(es) que ficam fora da faixa aceitável são sorteados **aleatoriamente e sem nenhuma
-> correlação entre si** (`np.random.choice(5, size=n_out, replace=False)` em
-> `_generate_synthetic_data`, `backend/ml/model.py`). Ou seja, o modelo nunca viu, no treino, um
-> exemplo em que "pH e temperatura saem juntos porque é contaminação" ou "agitador baixo reduz o
-> oxigênio dissolvido" — ele aprendeu apenas a **contar quantos sensores estão fora** (0 / 1–2 /
-> 3+), não a reconhecer quais combinações fazem sentido fisicamente. Isso é suficiente para a
+> **Limitação: o treino não tem noção de causa-raiz.** O modelo aprende apenas a **contar quantos
+> sensores estão fora** (0 / 1–2 / 3+), não a reconhecer quais combinações fazem sentido fisicamente. Isso é suficiente para a
 > classificação de risco (LOW/MEDIUM/HIGH_RISK), mas significa que o `MLModel` **não deve ser
 > usado como ferramenta de causa-raiz** — para isso, veja o dataset simulado com correlações
 > fisiológicas reais em
@@ -189,7 +176,7 @@ O Compliance Score mede **quão distante** os valores estão do ideal (intensida
 | Compliance Score | Predição de Risco | Interpretação |
 |---|---|---|
 | 80 – 100 (ACCEPTABLE) | LOW_RISK | Processo ideal. Todos os parâmetros controlados. |
-| 80 – 100 (ACCEPTABLE) | MEDIUM_RISK | Parâmetros na faixa aceitável, mas próximos dos limites. Monitorar. |
+| 80 – 100 (ACCEPTABLE) | MEDIUM_RISK | 1–2 sensores fora da faixa, compensados na média pelos demais. Investigar. |
 | 45 – 79 (WARNING) | MEDIUM_RISK | 1–2 parâmetros com desvio em desenvolvimento. Ação corretiva preventiva. |
 | 0 – 44 (CRITICAL) | MEDIUM_RISK | 1–2 parâmetros com desvio severo. Correção necessária. |
 | 0 – 44 (CRITICAL) | HIGH_RISK | Falha múltipla. Intervenção imediata. Risco de perda do batch. |
@@ -231,7 +218,7 @@ Simula um batch estável, com todos os sensores dentro das faixas ideais ou pró
 | Indicador | Valor | Classificação |
 |---|---|---|
 | Compliance Score | 92,39 | ACCEPTABLE |
-| Predição de Risco | LOW_RISK | Confiança: 99,8% |
+| Predição de Risco | LOW_RISK | Confiança: 100% |
 
 **Interpretação:** Processo estável. O único sensor fora da faixa ideal é o oxigênio dissolvido (77%, abaixo do ideal de 80–95%), o que é esperado nesse tipo de processo. O Score alto (92,39) confirma que o desvio é leve e não compromete a operação.
 
@@ -256,11 +243,11 @@ Simula falha progressiva no sistema de refrigeração (temperatura subindo de ~2
 | Indicador | Valor | Classificação |
 |---|---|---|
 | Compliance Score | 63,91 | WARNING |
-| Predição de Risco | MEDIUM_RISK | Confiança: 97,9% |
+| Predição de Risco | MEDIUM_RISK | Confiança: 100% |
 
 **Interpretação:** Dois parâmetros saíram da faixa aceitável, o que classifica o batch como MEDIUM_RISK. O Score ~64 (WARNING) reflete que 2 dos 5 sensores falharam, mas os outros 3 estão em condição ideal, o que eleva a média. Ação recomendada: verificar sistema de refrigeração e reposição de tampão de pH. O processo ainda pode ser recuperado sem interrupção do batch se a intervenção for rápida.
 
-> **Nota:** uma versão anterior do código retornava score ~18 (CRITICAL) para este cenário, devido a uma dupla penalização no cálculo do Compliance Score — bug identificado, documentado e corrigido. Ver [`docs/prompts/03-refatoracao.md`](prompts/03-refatoracao.md), Refatoração 2.
+> **Nota:** uma versão anterior do código retornava score ~18 (CRITICAL) para este cenário, devido a uma dupla penalização no cálculo do Compliance Score — bug identificado, documentado e corrigido — ver [`docs/prompts/03-refatoracao.md`](prompts/03-refatoracao.md), Refatoração 2.
 
 ---
 
@@ -281,7 +268,7 @@ Simula falha múltipla e progressiva: superaquecimento (temperatura chegando a ~
 | Indicador | Valor | Classificação |
 |---|---|---|
 | Compliance Score | 0,00 | CRITICAL |
-| Predição de Risco | HIGH_RISK | Confiança: 99,3% |
+| Predição de Risco | HIGH_RISK | Confiança: 100% |
 
 **Interpretação:** Todos os cinco parâmetros estão fora da faixa aceitável. O processo entrou em colapso operacional. Com oxigênio dissolvido em ~50%, as células estão em condição de hipóxia severa, comprometendo rendimento e viabilidade celular. Intervenção imediata e interrupção controlada do batch são recomendadas para evitar contaminação e perda total do lote.
 
@@ -303,30 +290,17 @@ As observações abaixo foram identificadas durante os testes de validação com
 
 ### 7.2 — A confiança não mede a saúde do processo — mede a certeza do modelo
 
-**Observação:** O modelo retorna confiança de **99,8%** para LOW_RISK, **97,9%** para MEDIUM_RISK e **99,3%** para HIGH_RISK. As três estão bem próximas e todas altas — diferente do que se observava antes de retreinar o modelo com mais dados sintéticos (ver seção 8.1), quando havia uma diferença grande entre elas (97,5% / 80,7% / 84,1%).
+**Observação:** O modelo retorna confiança próxima de **100%** nas três classes, inclusive para um processo em colapso.
 
-**A confiança não mede o quão ruim está o processo. Mede o quanto o modelo tem certeza da sua própria resposta.**
-
-O modelo faz uma pergunta internamente: *"qual das três classes melhor descreve este batch?"* As 200 árvores do RandomForest votam. A confiança é o percentual de votos que a classe vencedora recebeu:
-
-```
-HIGH RISK CSV → 199 de 200 árvores votaram HIGH_RISK
-                → predição: HIGH_RISK, confiança: 99,3%
-```
-
-Isso significa: o modelo tem 99,3% de certeza de que o batch é HIGH_RISK — não que o processo está 99,3% bom ou 99,3% ruim.
-
-**Por que a confiança do MEDIUM_RISK (97,9%) é a mais baixa das três, mesmo depois do retreino?**
-
-O MEDIUM_RISK é a classe com a fronteira mais estreita: cobre exatamente "1 ou 2 sensores fora da faixa aceitável", entre o LOW_RISK (0 fora) e o HIGH_RISK (3+ fora). É naturalmente a região onde variações pequenas na severidade do desvio podem aproximar uma amostra do limite com a classe vizinha, então é razoável que seja a que mais gera dúvida residual entre as árvores — mesmo assim, 97,9% ainda é uma confiança alta.
+**Por quê:** a confiança é a fração das 100 árvores que votaram na classe. Como o rótulo é uma regra exata (quantos sensores estão fora) e o treino cobre as 32 combinações possíveis, quase não há divergência entre as árvores. Ela mostra que o modelo reproduz a regra, não o quão ruim está o processo nem a probabilidade de o lote falhar.
 
 **Como ler os dois números juntos — guia rápido:**
 
 | CSV | Compliance Score | Predição | Confiança | Leitura correta |
 |---|---|---|---|---|
-| Low Risk | 92,39 | LOW_RISK | 99,8% | Processo saudável. Modelo muito certo disso. |
-| Medium Risk | 63,91 | MEDIUM_RISK | 97,9% | Processo com desvios. Modelo muito certo. |
-| High Risk | 0,00 | HIGH_RISK | 99,3% | Processo em colapso. Modelo muito certo. |
+| Low Risk | 92,39 | LOW_RISK | ~100% | Processo saudável. |
+| Medium Risk | 63,91 | MEDIUM_RISK | ~100% | Processo com desvios. |
+| High Risk | 0,00 | HIGH_RISK | ~100% | Processo em colapso. |
 
 O **Compliance Score** (0 a 100) é que mede a saúde do processo. A **confiança** (%) mede apenas a certeza interna do modelo sobre a classificação que ele escolheu. São métricas independentes — um processo péssimo pode ter confiança alta na predição justamente porque o modelo o reconhece claramente como HIGH_RISK.
 
@@ -367,7 +341,7 @@ Por serem eixos diferentes, é **esperado e correto** ver combinações como Sco
 
 **Observação:** Uma versão anterior do frontend exibia os sensores com ranges de visualização muito mais amplos do que as faixas de aceitação do processo (ex: temperatura 0–45°C em vez de 20–30°C). Isso fazia com que **todos os sensores sempre aparecessem em verde**, mesmo para dados de alto risco — tornando os indicadores visuais inúteis como ferramenta de diagnóstico.
 
-**Correção aplicada:** Os ranges visuais foram alinhados às faixas aceitáveis do backend. Agora, um sensor em verde confirma que o valor está dentro da especificação; em vermelho, indica violação — consistente com o que o Compliance Score calcula.
+**Correção aplicada:** Os ranges visuais foram alinhados às faixas aceitáveis do backend. Um sensor em verde está dentro da tolerância; em vermelho, indica que mais de 10% das leituras saíram da faixa — o mesmo critério da Predição de Risco.
 
 **Referência técnica:** [`docs/prompts/03-refatoracao.md`](prompts/03-refatoracao.md), Refatoração 2 — documentação completa dos bugs identificados e das correções aplicadas com Claude Code.
 
@@ -375,8 +349,9 @@ Por serem eixos diferentes, é **esperado e correto** ver combinações como Sco
 
 ## 8. Limitações dos Indicadores
 
-- **Compliance Score usa médias:** um batch com valores alternando entre extremos pode ter média aceitável mas operação instável. Analisar também os valores mínimo e máximo de cada sensor via endpoint `/api/v1/batch/{id}/sensors`.
-- **Predição de Risco é treinado com dados sintéticos:** o modelo representa padrões gerais de bioprocessos e pode ter precisão limitada em cenários muito específicos ou com combinações de sensores não representadas no treino.
+- **Compliance Score é uma média de notas:** poucas leituras fora da faixa reduzem pouco o score de um lote longo. Consulte `anomalous_readings` e os valores mínimo e máximo por sensor em `/api/v1/compliance/{id}`.
+- **A tolerância de 10% do risco é uma decisão de projeto:** não foi calibrada com lotes reais. Desvios em até 10% das leituras não alteram o risco; consulte `anomalous_readings`. Em lotes com menos de 10 leituras, uma única leitura fora já conta.
+- **A Predição de Risco não foi validada com lotes reais:** ela reproduz a regra de contagem e não acrescenta evidência estatística a ela.
 - **Ambos os indicadores refletem o momento do upload:** não capturam desvios que ocorram após o envio do arquivo. Para monitoramento contínuo, reenvie o arquivo periodicamente ou integre a API diretamente ao sistema de aquisição de dados.
 
 ### 8.1 — Bugs de cálculo corrigidos (2026-07-19)
@@ -417,7 +392,9 @@ Detalhes completos, valores exatos antes/depois e os CSVs de regressão de cada 
 [`backend/tests/fixtures/csv/README.md`](../backend/tests/fixtures/csv/README.md), seção
 "Bugs de Cálculo — Corrigidos".
 
-Detalhes, valores exatos e os CSVs de reprodução de cada caso:
-[`backend/tests/fixtures/csv/README.md`](../backend/tests/fixtures/csv/README.md), seção
-"Bugs de Cálculo Encontrados".
-- **O modelo ML é retreinado do zero a cada inicialização do backend** quando os arquivos `.pkl` não existem: o comportamento pode variar levemente entre deploys. Para resultados reproduzíveis, versione os arquivos `backend/ml/models/risk_predictor.pkl` e `scaler.pkl`.
+### 8.2 — Revisão metodológica (2026-12-24)
+
+- **Compliance Score: mantido.** A função de nota é contínua dentro da faixa aceitável, a média é o agregador adequado (seção 8.1) e os 21 fixtures reproduzem os valores documentados.
+- **Predição de Risco: modelo e critério corrigidos.** O modelo anterior recebia as médias brutas e errava perto dos limites, porque o treino não tinha exemplos ali. Com um sensor até 1% além da faixa, acertava 27% dos casos, com 95% de confiança média nos erros. Todos os erros subestimavam o risco.
+- **Correção:** o modelo recebe a indicação de cada sensor dentro ou fora da faixa. As 32 combinações, com desvios de 0,01, são verificadas em `test_ml_service.py`.
+- **Critério por sensor:** a média do lote foi substituída pela proporção de leituras fora da faixa, com tolerância de 10%. Antes, um pH alternando entre 6,2 e 7,8 tinha média 7,0 e resultava em LOW_RISK com todas as leituras fora. Entre as fixtures, só `valid_boundary.csv` mudou (MEDIUM_RISK para HIGH_RISK).

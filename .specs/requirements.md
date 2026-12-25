@@ -14,18 +14,17 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
    - Usuários podem fazer upload de arquivos CSV com dados de batches
    - Validação de formato e estrutura
    - Feedback de erro em caso de arquivo inválido
-   - Suporte a múltiplos uploads simultâneos
+   - Um arquivo por envio, com limite de 10 MB
 
 2. **Processamento de Batch** ✅
    - Backend processa dados do CSV
-   - Validação de ranges de valores
-   - Limpeza de nulos e detecção (sem remoção) de outliers estatísticos
+   - Descarte de leituras fora do limite físico, informado na resposta
+   - Detecção, sem remoção, de outliers estatísticos
    - Persistência em SQLite
 
 3. **Persistência de Dados** ✅
    - Armazenamento de batches em SQLite
    - Histórico completo de dados
-   - Rastreabilidade de origem dos dados
 
 ---
 
@@ -34,8 +33,8 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 4. **Manufacturing Compliance Score** ✅
    - Cálculo baseado em regras determinísticas
    - Score 0-100
-   - Classificação: ACCEPTABLE (≥80), WARNING (45–79), CRITICAL (<45)
-   - Regras configuráveis por variável
+   - Classificação: ACCEPTABLE (≥80), WARNING (≥45 e <80), CRITICAL (<45)
+   - Faixas por variável centralizadas em `backend/sensors.py`
    - Nota: threshold de WARNING ajustado de 60 para 45 após correção de penalidade dupla no cálculo original (ver `docs/prompts/03-refatoracao.md` — Refatoração 3)
 
 5. **Validação de Especificações** ✅
@@ -48,15 +47,15 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 ### Machine Learning e Predição (2 requisitos)
 
 6. **Predição de Risco com ML** ✅
-   - Modelo RandomForestClassifier treinado com dados sintéticos
-   - Features: Temperature, pH, Dissolved Oxygen, Pressure, Agitator Speed (médias do batch)
+   - Modelo RandomForestClassifier treinado em memória com as 32 combinações de sensores dentro e fora da faixa
+   - Features: Temperature, pH, Dissolved Oxygen, Pressure, Agitator Speed (indicação de mais de 10% das leituras fora da faixa aceitável)
    - Output: LOW_RISK (0 params fora da faixa aceitável), MEDIUM_RISK (1-2), HIGH_RISK (3+)
    - Fronteira de classificação alinhada com as faixas aceitáveis do ComplianceService
 
 7. **Inferência em Tempo de Processamento** ✅
    - Predição automática ao processar batch (dentro do BatchService)
    - Latência < 1 segundo
-   - Resultado persistido no campo `risk_prediction` da tabela `batch`
+   - Resultado persistido no campo `risk_prediction` da tabela `batches`
 
 ---
 
@@ -64,15 +63,14 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 
 8. **Dashboard Analítico** ✅
    - Visualização de KPIs de qualidade
-   - Gráficos de variáveis de sensores
+   - Média, faixas e alerta de desvio por sensor
    - Exibição de compliance score
    - Exibição de predição de risco
 
 9. **Tabela de Batches** ✅
    - Listagem de todos os batches processados
    - Filtros por data, status, score
-   - Detalhes do batch ao clicar
-   - Histórico de processamento
+   - Paginação de 10 lotes por página
 
 ---
 
@@ -81,10 +79,10 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 10. **Endpoints de Upload** ✅
     - POST /api/v1/upload - Upload de arquivo CSV
     - Validação de arquivo
-    - Retorno de ID do batch
+    - Retorno do lote, leituras lidas e descartadas e avisos
 
 11. **Endpoints de Consulta** ✅
-    - GET /api/v1/batches - Listar todos os batches (retorna `List[BatchResponse]`)
+    - GET /api/v1/batches - Listar lotes, com `skip` e `limit` (retorna `List[BatchResponse]`)
     - GET /api/v1/batch/{id} - Detalhes do batch (id é INTEGER)
     - GET /api/v1/batch/{id}/sensors - Leituras de sensores do batch
     - GET /api/v1/compliance/{batch_id} - Score de conformidade (0-100 + classification)
@@ -98,12 +96,10 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 ### Testes Automatizados (1 requisito)
 
 12. **Testes Automatizados** ✅
-    - **63 testes de integração** com pytest (`test_api_integration.py`) — todos passando
-    - Testes cobrem: Health (3), Upload (12), Batches (7), Compliance (11), Prediction (9), ML (4), E2E Flow (3)
-    - Fixtures CSV compartilhadas em `backend/tests/fixtures/csv/`, organizadas por propósito: `control/` (comportamento correto), `bugs/` (reproduz divergências conhecidas entre Compliance e ML), `rejected/` (HTTP 400 esperado), `performance/` (teste de carga) — ver `tests/fixtures/csv/README.md`
-    - Testes unitários com pytest — `unit/`, `repositories/`, `database/`, `health/`
+    - **Backend:** 187 testes pytest (unidade, serviços, repositórios, banco, API e fixtures CSV), com 96% de cobertura
+    - **Frontend:** 20 testes Vitest, com 78% de cobertura, e 17 testes E2E Cypress
+    - Fixtures CSV compartilhadas em `backend/tests/fixtures/csv/`, organizadas por propósito: `control/` (comportamento correto), `bugs/` (regressão dos bugs de cálculo corrigidos), `rejected/` (HTTP 400 esperado), `performance/` (teste de carga) — ver `tests/fixtures/csv/README.md`
     - Coleção Postman em `docs/postman/BiotecPredict.postman_collection.json` (testes automatizados em cada request)
-    - Testes unitários frontend com Vitest
     - Cobertura mínima: 70%
 
 ---
@@ -113,7 +109,8 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 13. **Flexibilidade de Formato CSV** ✅
     - `CSVProcessor` aceita variações de nomes de coluna (maiúsculas, espaços, underscores, aliases)
     - Mapeamento automático: `"Dissolved Oxygen"` → `dissolved_oxygen`, `"Agitator Speed"` → `agitator_speed`, etc.
-    - Erro claro com lista de colunas encontradas quando o mapeamento falha
+    - Aceita UTF-8 com ou sem BOM, cp1252 e o formato do Excel em português
+    - Erro com a lista de colunas obrigatórias ausentes
 
 ---
 
@@ -121,53 +118,49 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 
 ### Performance (3 requisitos)
 
-13. **Tempo de Resposta** ✅
+14. **Tempo de Resposta** ✅
     - Upload e processamento: < 5 segundos
     - Consulta de batch: < 500ms
     - Predição: < 1 segundo
     - Dashboard: < 2 segundos
 
-14. **Escalabilidade** ✅
-    - Suporte a 100 usuários simultâneos (MVP)
-    - Suporte a 1000+ batches no banco
-    - Database escalável horizontalmente
-    - API stateless
+15. **Escalabilidade** (parcial)
+    - API sem estado em memória, exceto o modelo treinado
+    - SQLite atende ao uso local; múltiplas instâncias exigiriam outro banco
+    - Meta de 100 usuários simultâneos ainda não medida
 
-15. **Disponibilidade** ✅
-    - Uptime: 99% (máximo 7.2h downtime/mês)
-    - Backup automático diário
-    - Recuperação de falhas
+16. **Disponibilidade** (parcial)
+    - Containers com health check e reinício automático
+    - Backup manual (ver `.specs/deploy.md`); backup automático não implementado
 
 ---
 
 ### Segurança (3 requisitos)
 
-16. **Criptografia de Dados** ✅
-    - HTTPS em produção
-    - Senhas com bcrypt
-    - Dados sensíveis criptografados
+17. **Criptografia de Dados** (futuro)
+    - Não implementada: a versão atual é de uso local, sem senhas nem dados pessoais
+    - HTTPS é pré-requisito para expor a aplicação à internet
 
-17. **Validação de Entrada** ✅
+18. **Validação de Entrada** ✅
     - Validação rigorosa de tipos
     - Proteção contra SQL Injection
-    - Sanitização de entrada
+    - Rejeição de NaN, infinito e valores fora do limite físico
 
-18. **Controle de Acesso** ✅
-    - Autenticação básica (MVP)
-    - Rate limiting (100 req/min por IP)
-    - Logs de acesso
+19. **Controle de Acesso** (futuro)
+    - Autenticação e rate limiting não implementados
+    - A API fica exposta apenas em localhost
 
 ---
 
 ### Manutenibilidade (2 requisitos)
 
-19. **Clean Architecture** ✅
+20. **Clean Architecture** ✅
     - Separação de responsabilidades
     - Modularidade
     - Código testável
 
-20. **Documentação** ✅
-    - Docstrings em todas as funções
+21. **Documentação** ✅
+    - Docstrings curtas onde o nome não basta
     - README completo
     - API documentada (Swagger)
     - Guias de desenvolvimento
@@ -189,13 +182,13 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 - ✅ Regras aplicadas corretamente
 
 **Machine Learning**
-- ✅ Modelo treinado com acurácia ≥ 80%
-- ✅ Predição funciona em tempo real
+- ✅ Modelo reproduz a regra de risco em todas as 32 combinações
+- ✅ Predição executada no próprio upload
 - ✅ Features corretas utilizadas
 
 **Dashboard**
 - ✅ Visualização de KPIs
-- ✅ Gráficos renderizam corretamente
+- ✅ Cards de sensores renderizam corretamente
 - ✅ Filtros funcionam
 
 **API**
@@ -204,7 +197,7 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 - ✅ Tratamento de erros correto
 
 **Testes**
-- ✅ 63 testes de integração passando (pytest)
+- ✅ 187 testes pytest, 20 Vitest e 17 Cypress passando
 - ✅ Cobertura ≥ 70%
 - ✅ Coleção Postman com testes para todos os endpoints
 - ✅ Fixtures CSV cobrindo casos válidos, warning, critical e inválidos
@@ -215,6 +208,6 @@ Este documento especifica os requisitos funcionais e não-funcionais para a Plat
 
 ---
 
-**Versão**: 0.3.0  
-**Data**: Junho de 2026  
-**Status**: 13 Requisitos Especificados — Implementados e Testados
+**Versão**: 0.4.0  
+**Data**: Dezembro de 2026  
+**Status**: 13 requisitos funcionais implementados e testados; não funcionais com pendências indicadas

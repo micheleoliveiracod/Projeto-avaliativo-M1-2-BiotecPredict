@@ -64,9 +64,9 @@ BiotecPredict é uma plataforma SaaS end-to-end que:
 - ✅ **Consolida dados de múltiplos sensores industriais** em um único dashboard
 - ✅ **Aplica regras determinísticas** para cálculo de Manufacturing Compliance Score (0-100)
 - ✅ **Utiliza machine learning** (RandomForestClassifier) para predição de risco
-- ✅ **Gera alertas automáticos** para desvios de especificação
-- ✅ **Fornece dashboard intuitivo** com visualizações em tempo real
-- ✅ **Mantém histórico completo** para auditoria e conformidade regulatória
+- ✅ **Sinaliza desvios de especificação** por sensor no dashboard
+- ✅ **Fornece dashboard intuitivo**, atualizado automaticamente a cada 30 segundos
+- ✅ **Mantém histórico dos lotes** e das leituras processadas
 
 **Domínio de referência:** [Big Data – Biopharmaceutical Manufacturing (Kaggle)](https://www.kaggle.com/datasets/stephengoldie/big-databiopharmaceutical-manufacturing)
 
@@ -145,9 +145,9 @@ O BiotecPredict foi desenvolvido com suporte completo de IA em todas as etapas d
 | Workflow | Função | IA Utilizada |
 |----------|--------|--------------|
 | **CI - Lint & Tests** | Validação automática de código | Kiro gera testes, GitHub Actions executa |
-| **CD - Deploy** | Deploy automático em produção | Kiro configura, GitHub Actions executa |
-| **Docs Generation** | Geração automática de documentação | Kiro gera docs, GitHub Actions publica |
-| **AI Test Generation** | Geração de testes com IA | Kiro gera testes, GitHub Actions valida |
+| **CD - Deploy** | Build das imagens e health check em tags `v*` | Kiro configura, GitHub Actions executa |
+| **Release - Lint Only** | Lint em PR para `main` e push em `release/*` | Kiro configura, GitHub Actions executa |
+| **E2E Tests - Cypress** | Testes ponta a ponta, sob demanda | Claude Code gera testes, GitHub Actions executa |
 | **Project Automation** | Automação de board do projeto | Kiro configura, GitHub Actions gerencia |
 
 #### 5. **Hooks do Kiro - Automação de Eventos**
@@ -225,13 +225,12 @@ Usar erros como feedback para melhorar o código.
 
 ┌──────────────────────────────────────────────────────────────────┐
 │                        FRONTEND (React)                          │
-│  ┌─────────────┐  ┌──────────────┐  ┌──────────────────────┐   │
-│  │ Upload Page │  │  Dashboard   │  │  Analytics Page      │   │
-│  └──────┬──────┘  └──────┬───────┘  └──────────┬───────────┘   │
-│         │                │                     │                │
-│         └────────────────┼─────────────────────┘                │
+│         ┌─────────────┐         ┌──────────────┐                │
+│         │ Upload Page │         │  Dashboard   │                │
+│         └──────┬──────┘         └──────┬───────┘                │
+│                └─────────┬─────────────┘                        │
 │                          │                                      │
-│                    Axios HTTP Client                            │
+│                       HTTP (fetch)                              │
 └──────────────────────────┼──────────────────────────────────────┘
                            │
                     ┌──────▼──────┐
@@ -268,7 +267,7 @@ Usar erros como feedback para melhorar o código.
 
 **Backend:** Python 3.11+ | FastAPI 0.100+ | SQLAlchemy 2.0+ | SQLite 3.x
 
-**Frontend:** React 18+ | TypeScript 5.0+ | Vite 5.0+ | TailwindCSS 3.0+
+**Frontend:** React 18+ | TypeScript 5.0+ | Vite 5.0+
 
 **DevOps:** Docker 24.0+ | Docker Compose 2.20+ | GitHub Actions
 
@@ -292,11 +291,9 @@ git clone https://github.com/micheleoliveiracod/Projeto-avaliativo-M1-2-BiotecPr
 cd Projeto-avaliativo-M1-2-BiotecPredict
 ```
 
-#### Passo 2: Configure variáveis de ambiente
+#### Passo 2: Abra o Docker Desktop
 
-```bash
-cp .env.example .env
-```
+Nenhuma variável de ambiente é obrigatória: o Docker Compose já define o banco.
 
 #### Passo 3: Inicie o sistema
 
@@ -315,7 +312,7 @@ chmod +x start.sh
 
 ### 🌐 Acesse a Aplicação
 
-Aguarde 20-30 segundos, depois acesse:
+O script espera os serviços ficarem prontos. Depois, acesse:
 
 | Serviço | URL |
 |---------|-----|
@@ -323,6 +320,29 @@ Aguarde 20-30 segundos, depois acesse:
 | **API** | http://localhost:8000/api |
 | **Swagger** | http://localhost:8000/docs |
 | **ReDoc** | http://localhost:8000/redoc |
+
+### 🛠️ Desenvolvimento sem Docker
+
+Requer Python 3.11+ e Node.js 20+. Os passos do ambiente virtual estão em [`.venv.example`](.venv.example).
+
+```bash
+# Backend, sempre a partir da raiz do repositório
+pip install -r backend/requirements.txt
+python -m uvicorn backend.main:app --reload --port 8001
+
+# Frontend, em outro terminal: http://localhost:3000
+cd frontend
+npm ci
+npm run dev
+```
+
+### ✅ Testes
+
+```bash
+cd backend && pytest tests/pytest/      # 187 testes
+cd frontend && npx vitest run           # 20 testes
+cd frontend && npm run test:e2e         # 17 testes Cypress, com backend e frontend no ar
+```
 
 ---
 
@@ -363,10 +383,10 @@ Aguarde 20-30 segundos, depois acesse:
 **Passos:**
 
 1. Acesse http://localhost
-2. Clique em "Upload CSV"
-3. Selecione um arquivo CSV com dados de sensores
-4. Clique em "Processar"
-5. Visualize o Manufacturing Compliance Score
+2. Arraste o CSV para a área de upload ou clique nela para selecionar o arquivo
+3. O envio começa na hora e o dashboard abre em seguida
+4. Se alguma leitura for descartada, a página permanece aberta com o aviso
+5. No dashboard, veja o Manufacturing Compliance Score e o risco
 
 **Exemplo de CSV** (colunas exatas aceitas pelo `POST /api/v1/upload` — sem `batch_id` nem `timestamp`; cada arquivo enviado vira **um único lote**, e cada linha é uma leitura de sensor daquele lote):
 
@@ -384,10 +404,13 @@ Arquivo real equivalente: [`backend/tests/fixtures/csv/control/valid_ideal.csv`]
 ```json
 {
   "id": 1,
-  "upload_date": "2026-07-19T14:04:57.290135",
+  "upload_date": "2026-12-24T14:04:57.290135Z",
   "status": "COMPLETED",
-  "compliance_score": 98.65,
-  "risk_prediction": "LOW_RISK"
+  "compliance_score": 97.0,
+  "risk_prediction": "LOW_RISK",
+  "rows_read": 10,
+  "rows_discarded": 0,
+  "warnings": []
 }
 ```
 
@@ -406,18 +429,18 @@ GET http://localhost:8000/api/v1/batches
 ```json
 [
   {
-    "id": 1,
-    "upload_date": "2026-07-19T14:04:57.290135",
+    "id": 2,
+    "upload_date": "2026-12-24T15:10:22.104812Z",
     "status": "COMPLETED",
-    "compliance_score": 98.65,
-    "risk_prediction": "LOW_RISK"
+    "compliance_score": 63.91,
+    "risk_prediction": "MEDIUM_RISK"
   },
   {
-    "id": 2,
-    "upload_date": "2026-07-19T15:10:22.104812",
+    "id": 1,
+    "upload_date": "2026-12-24T14:04:57.290135Z",
     "status": "COMPLETED",
-    "compliance_score": 58.08,
-    "risk_prediction": "MEDIUM_RISK"
+    "compliance_score": 97.0,
+    "risk_prediction": "LOW_RISK"
   }
 ]
 ```
@@ -434,16 +457,17 @@ GET http://localhost:8000/api/v1/compliance/1
 GET http://localhost:8000/api/v1/prediction/1
 ```
 
-**Resposta (`/compliance/1`):**
+**Resposta (`/compliance/1`), com um sensor de exemplo:**
 
 ```json
 {
   "batch_id": 1,
-  "compliance_score": 98.65,
+  "compliance_score": 97.0,
   "classification": "ACCEPTABLE",
   "sensor_metrics": {
-    "temperature": {"average": 25.01, "min": 24.6, "max": 25.5, "ideal_min": 24.0, "ideal_max": 26.0, "acceptable_min": 20.0, "acceptable_max": 30.0, "count": 10}
-  }
+    "temperature": {"average": 25.01, "min": 24.6, "max": 25.5, "ideal_min": 24.0, "ideal_max": 26.0, "acceptable_min": 20.0, "acceptable_max": 30.0, "count": 10, "out_of_range": 0, "exceeds_tolerance": false}
+  },
+  "anomalous_readings": {"total_readings": 10, "readings_with_anomaly": 0, "by_sensor": {}}
 }
 ```
 
@@ -453,7 +477,7 @@ GET http://localhost:8000/api/v1/prediction/1
 {
   "batch_id": 1,
   "risk_prediction": "LOW_RISK",
-  "confidence_score": 0.985,
+  "confidence_score": 1.0,
   "interpretation": "Processo dentro dos parâmetros esperados. Nenhuma ação imediata necessária.",
   "recommendations": ["Manter monitoramento contínuo", "Prosseguir com processo conforme planejado"]
 }
@@ -490,7 +514,7 @@ A IA (Claude Sonnet 4.6) gerou código com erros lógicos em três pontos do sis
 - [ ] Dados em tempo real (não apenas batch)
 - [ ] Dashboard em tempo real
 - [ ] Alertas por email/SMS
-- [ ] Análise de causa raiz de falhas com agente de IA
+- [x] Análise de causa raiz de falhas com agente de IA (projeto complementar [Root-Spector](https://github.com/micheleoliveiracod/Root-Spector))
 
 #### Fase 3: Modelos Avançados
 - [ ] Detecção de anomalias com Isolation Forest
@@ -545,6 +569,17 @@ A IA (Claude Sonnet 4.6) gerou código com erros lógicos em três pontos do sis
 | M10 | LICENSE | ✅ Completo | Todos os direitos reservados |
 ---
 
+## Projeto de estudo
+
+Projeto do curso IA para DEVs (SCTEC e SENAI), com dados sintéticos. As evidências do desenvolvimento registram o momento em que foram escritas; o funcionamento atual está nos demais documentos.
+
+- [Prompts por etapa](docs/prompts/)
+- [Planejamento, sprints e critérios de avaliação](.specs/gitflow.md)
+- [Saída incorreta da IA](docs/m07-saida-incorreta-ia.md) e [consideração crítica](docs/consideracao-sobre-IAs.md)
+- [Scripts de planejamento no GitHub](scripts/project-planning/) e [de geração de documentação](backend/scripts/)
+
+---
+
 ## 📚 Documentação Adicional
 
 - [PRD — Product Requirements Document](docs/PRD.md)
@@ -573,9 +608,9 @@ A IA (Claude Sonnet 4.6) gerou código com erros lógicos em três pontos do sis
 - GitHub: [@micheleoliveiracod](https://github.com/micheleoliveiracod)
 - Email: [data.analystmlso@gmail.com](mailto:data.analystmlso@gmail.com)
 
-**Última atualização:**  19 de Julho de 2026
+**Última atualização:** 24 de Dezembro de 2026
 
-**Status do Projeto:** ✅ MVP Concluído | ✅ Merge final em main concluído
+**Status do Projeto:** ✅ MVP Concluído | ✅ Merge final em main concluído | Versão beta refatorada
 
 ---
 
