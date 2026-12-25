@@ -406,6 +406,7 @@
                   "    const data = pm.response.json();",
                   "    pm.expect(data).to.have.property('batch_id');",
                   "    pm.expect(data).to.have.property('compliance_score');",
+                  "    pm.expect(data.disclaimer).to.include('Supervisão/Coordenação');",
                   "    pm.expect(data).to.have.property('classification');",
                   "    pm.expect(data).to.have.property('sensor_metrics');",
                   "});",
