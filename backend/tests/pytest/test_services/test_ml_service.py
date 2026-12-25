@@ -1,152 +1,73 @@
-"""Testes para ML Service."""
+"""Testes da predição de risco contra a regra de negócio."""
+
+from itertools import product
 
 import pytest
+
+from backend.sensors import SENSOR_RANGES
 from backend.services.ml_service import MLService
 
+IDEAL = {name: (r.ideal_min + r.ideal_max) / 2 for name, r in SENSOR_RANGES.items()}
 
-class TestMLService:
-    """Testes de predição de risco com Machine Learning."""
 
-    def test_predict_low_risk(self):
-        """Leituras normais devem prever LOW_RISK."""
-        sensor_readings = [
-            {
-                "temperature": 25.0,
-                "ph": 7.0,
-                "dissolved_oxygen": 85.0,
-                "pressure": 5.0,
-                "agitator_speed": 250,
-            }
-        ]
+def expected_risk(sensors_out: int) -> str:
+    if sensors_out >= 3:
+        return "HIGH_RISK"
+    return "MEDIUM_RISK" if sensors_out else "LOW_RISK"
 
-        risk_class, confidence = MLService.predict_risk(sensor_readings)
 
-        assert risk_class == "LOW_RISK"
-        assert 0.0 <= confidence <= 1.0
+@pytest.mark.parametrize("out", product((False, True), repeat=5))
+def test_every_combination_follows_the_rule(out):
+    """Desvios mínimos bastam para contar o sensor como fora da faixa."""
+    reading = {
+        name: (r.max_value if name != "dissolved_oxygen" else r.min_value - 0.02) + 0.01 if is_out else IDEAL[name]
+        for (name, r), is_out in zip(SENSOR_RANGES.items(), out)
+    }
+    risk, confidence = MLService.predict_risk([reading])
 
-    def test_predict_high_risk(self):
-        """Leituras com múltiplos desvios devem prever HIGH_RISK."""
-        sensor_readings = [
-            {
-                "temperature": 18.0,  # Abaixo do mínimo
-                "ph": 8.0,  # Acima do máximo
-                "dissolved_oxygen": 60.0,  # Abaixo do mínimo
-                "pressure": 6.5,  # Acima do máximo
-                "agitator_speed": 350,  # Acima do máximo
-            }
-        ]
+    assert risk == expected_risk(sum(out))
+    assert 0.5 < confidence <= 1.0
 
-        risk_class, confidence = MLService.predict_risk(sensor_readings)
 
-        assert risk_class in ["HIGH_RISK", "MEDIUM_RISK"]
-        assert 0.0 <= confidence <= 1.0
+@pytest.mark.parametrize("limit", ["min_value", "max_value"])
+def test_limits_are_inside_the_acceptable_range(limit):
+    reading = {name: getattr(sensor_range, limit) for name, sensor_range in SENSOR_RANGES.items()}
 
-    def test_confidence_score_range(self):
-        """Confidence score deve estar entre 0 e 1."""
-        sensor_readings = [
-            {
-                "temperature": 25.0,
-                "ph": 7.0,
-                "dissolved_oxygen": 85.0,
-                "pressure": 5.0,
-                "agitator_speed": 250,
-            }
-        ]
+    assert MLService.predict_risk([reading] * 7)[0] == "LOW_RISK"
 
-        risk_class, confidence = MLService.predict_risk(sensor_readings)
 
-        assert 0.0 <= confidence <= 1.0
+@pytest.mark.parametrize(
+    "out, total, risk", [(1, 10, "LOW_RISK"), (3, 30, "LOW_RISK"), (2, 10, "MEDIUM_RISK"), (1, 9, "MEDIUM_RISK")]
+)
+def test_sensor_counts_only_above_ten_percent(out, total, risk):
+    readings = [{**IDEAL, "temperature": 44.0}] * out + [IDEAL] * (total - out)
 
-    def test_evaluate_batch_risk_structure(self):
-        """Deve retornar estrutura completa de avaliação."""
-        sensor_readings = [
-            {
-                "temperature": 25.0,
-                "ph": 7.0,
-                "dissolved_oxygen": 85.0,
-                "pressure": 5.0,
-                "agitator_speed": 250,
-            }
-        ]
+    assert MLService.predict_risk(readings)[0] == risk
 
-        result = MLService.evaluate_batch_risk(sensor_readings)
 
-        assert "risk_prediction" in result
-        assert "confidence_score" in result
-        assert "interpretation" in result
-        assert "recommendations" in result
-        assert isinstance(result["recommendations"], list)
+def test_opposite_deviations_do_not_cancel_out():
+    readings = [{**IDEAL, "ph": 6.2}, {**IDEAL, "ph": 7.8}] * 10
 
-    def test_get_model_info(self):
-        """Deve retornar informações do modelo."""
-        model_info = MLService.get_model_info()
+    assert MLService.predict_risk(readings)[0] == "MEDIUM_RISK"
 
-        assert "model_type" in model_info
-        assert "features" in model_info
-        assert "risk_classes" in model_info
-        assert "feature_importance" in model_info
-        assert model_info["model_type"] == "RandomForestClassifier"
 
-    def test_multiple_readings_averaging(self):
-        """Deve fazer média de múltiplas leituras."""
-        sensor_readings = [
-            {
-                "temperature": 25.0,
-                "ph": 7.0,
-                "dissolved_oxygen": 85.0,
-                "pressure": 5.0,
-                "agitator_speed": 250,
-            },
-            {
-                "temperature": 25.0,
-                "ph": 7.0,
-                "dissolved_oxygen": 85.0,
-                "pressure": 5.0,
-                "agitator_speed": 250,
-            },
-        ]
+def test_empty_readings_raise_error():
+    with pytest.raises(ValueError):
+        MLService.predict_risk([])
 
-        risk_class, confidence = MLService.predict_risk(sensor_readings)
 
-        assert risk_class in ["LOW_RISK", "MEDIUM_RISK", "HIGH_RISK"]
-        assert 0.0 <= confidence <= 1.0
+def test_evaluate_batch_risk_includes_guidance():
+    result = MLService.evaluate_batch_risk([IDEAL])
 
-    def test_empty_readings(self):
-        """Leituras vazias devem retornar MEDIUM_RISK padrão."""
-        risk_class, confidence = MLService.predict_risk([])
+    assert result["risk_prediction"] == "LOW_RISK"
+    assert result["interpretation"]
+    assert any("monitoramento" in item.lower() for item in result["recommendations"])
 
-        assert risk_class == "MEDIUM_RISK"
-        assert confidence == 0.5
 
-    def test_recommendations_low_risk(self):
-        """LOW_RISK deve ter recomendações apropriadas."""
-        sensor_readings = [
-            {
-                "temperature": 25.0,
-                "ph": 7.0,
-                "dissolved_oxygen": 85.0,
-                "pressure": 5.0,
-                "agitator_speed": 250,
-            }
-        ]
+def test_model_info():
+    info = MLService.get_model_info()
 
-        result = MLService.evaluate_batch_risk(sensor_readings)
-
-        assert len(result["recommendations"]) > 0
-        assert any("monitoramento" in rec.lower() for rec in result["recommendations"])
-
-    def test_recommendations_high_risk(self):
-        """HIGH_RISK deve ter recomendações de intervenção."""
-        sensor_readings = [
-            {
-                "temperature": 18.0,
-                "ph": 8.0,
-                "dissolved_oxygen": 60.0,
-                "pressure": 6.5,
-                "agitator_speed": 350,
-            }
-        ]
-
-        result = MLService.evaluate_batch_risk(sensor_readings)
-
-        assert len(result["recommendations"]) > 0
+    assert info["model_type"] == "RandomForestClassifier"
+    assert info["features"] == list(SENSOR_RANGES)
+    assert info["risk_classes"] == ["LOW_RISK", "MEDIUM_RISK", "HIGH_RISK"]
+    assert set(info["feature_importance"]) == set(SENSOR_RANGES)

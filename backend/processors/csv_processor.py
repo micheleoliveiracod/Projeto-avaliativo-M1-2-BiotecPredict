@@ -1,44 +1,26 @@
-"""
-CSV Processor - Leitura e parsing de arquivos CSV.
-
-Responsabilidades:
-- Ler arquivo CSV
-- Validar estrutura
-- Extrair dados de sensores
-- Retornar lista de leituras
-"""
+"""Leitura do CSV e conversão das colunas para os nomes canônicos dos sensores."""
 
 import csv
 from io import StringIO
-from typing import List, Dict, Any, Optional
+from typing import Dict, List
+
+from backend.sensors import SENSORS
 
 
 class CSVProcessor:
-    """Processa arquivos CSV com dados de sensores."""
+    """Aceita CSV separado por vírgula ou no padrão do Excel em português (ponto e vírgula)."""
 
-    REQUIRED_COLUMNS = [
-        "temperature",
-        "ph",
-        "dissolved_oxygen",
-        "pressure",
-        "agitator_speed",
-    ]
-
-    # Mapeamento de aliases → nomes canônicos (aceita variações do Kaggle e outros datasets)
     COLUMN_ALIASES: Dict[str, str] = {
-        # temperature
         "temperature": "temperature",
         "temp": "temperature",
         "temperatura": "temperature",
         "temperature (c)": "temperature",
         "temperature(c)": "temperature",
         "temperature_c": "temperature",
-        # ph
         "ph": "ph",
         "ph_value": "ph",
         "ph value": "ph",
         "ph_level": "ph",
-        # dissolved_oxygen
         "dissolved_oxygen": "dissolved_oxygen",
         "dissolved oxygen": "dissolved_oxygen",
         "dissolved_o2": "dissolved_oxygen",
@@ -49,7 +31,6 @@ class CSVProcessor:
         "oxigenio_dissolvido": "dissolved_oxygen",
         "oxygen": "dissolved_oxygen",
         "dissolvedoxygen": "dissolved_oxygen",
-        # pressure
         "pressure": "pressure",
         "pressao": "pressure",
         "pressão": "pressure",
@@ -57,7 +38,6 @@ class CSVProcessor:
         "pressure(bar)": "pressure",
         "vessel_pressure": "pressure",
         "vessel pressure": "pressure",
-        # agitator_speed
         "agitator_speed": "agitator_speed",
         "agitator speed": "agitator_speed",
         "agitator_speed (rpm)": "agitator_speed",
@@ -74,70 +54,61 @@ class CSVProcessor:
     }
 
     @staticmethod
-    def _normalize_header(header: str) -> str:
-        return header.strip().lower().replace("-", "_")
+    def process(content: bytes) -> List[Dict[str, float]]:
+        """Converte o arquivo em leituras. Lança ValueError se o CSV for malformado."""
+        text = CSVProcessor._decode(content)
+        header = text.partition("\n")[0]
+        delimiter = ";" if header.count(";") > header.count(",") else ","
+        reader = csv.DictReader(StringIO(text, newline=""), delimiter=delimiter)
 
-    @staticmethod
-    def _build_column_map(fieldnames: List[str]) -> Dict[str, str]:
-        """Constrói mapeamento de nome original → nome canônico."""
-        mapping: Dict[str, str] = {}
-        for field in fieldnames:
-            normalized = CSVProcessor._normalize_header(field)
-            canonical = CSVProcessor.COLUMN_ALIASES.get(normalized)
-            if canonical and canonical not in mapping.values():
-                mapping[field] = canonical
-        return mapping
-
-    @staticmethod
-    def process(file_content: str) -> List[Dict[str, Any]]:
-        """
-        Processar conteúdo do CSV.
-
-        Args:
-            file_content: Conteúdo do arquivo CSV como string
-
-        Returns:
-            Lista de dicionários com dados de sensores
-
-        Raises:
-            ValueError: Se estrutura do CSV for inválida
-        """
         try:
-            reader = csv.DictReader(StringIO(file_content))
+            columns = CSVProcessor._map_columns(reader.fieldnames)
+            rows = [
+                CSVProcessor._parse_row(row, columns, delimiter, reader.line_num)
+                for row in reader
+                if any(isinstance(value, str) and value.strip() for value in row.values())
+            ]
+        except csv.Error as error:
+            raise ValueError("Arquivo CSV malformado") from error
 
-            if reader.fieldnames is None:
-                raise ValueError("Arquivo CSV vazio")
+        if not rows:
+            raise ValueError("Nenhuma linha de dados encontrada no CSV")
+        return rows
 
-            fieldnames = list(reader.fieldnames)
-            column_map = CSVProcessor._build_column_map(fieldnames)
+    @staticmethod
+    def _decode(content: bytes) -> str:
+        """Lê UTF-8, com ou sem BOM, e a codificação padrão do Excel no Windows."""
+        for encoding in ("utf-8-sig", "cp1252"):
+            try:
+                return content.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+        raise ValueError("Codificação do arquivo não reconhecida. Salve o CSV em UTF-8")
 
-            # Verificar se todas as colunas obrigatórias foram mapeadas
-            mapped_canonical = set(column_map.values())
-            missing_columns = set(CSVProcessor.REQUIRED_COLUMNS) - mapped_canonical
-            if missing_columns:
-                raise ValueError(
-                    f"Colunas obrigatórias faltando: {missing_columns}. "
-                    f"Colunas encontradas no CSV: {fieldnames}"
-                )
+    @staticmethod
+    def _map_columns(fieldnames: List[str]) -> Dict[str, str]:
+        """Associa cada sensor ao nome da coluna no arquivo."""
+        if not fieldnames:
+            raise ValueError("Arquivo CSV vazio")
 
-            # Inverter mapeamento: canônico → nome original no CSV
-            canonical_to_original: Dict[str, str] = {v: k for k, v in column_map.items()}
+        columns: Dict[str, str] = {}
+        for field in fieldnames:
+            sensor = CSVProcessor.COLUMN_ALIASES.get(field.strip().lower().replace("-", "_"))
+            if sensor:
+                columns.setdefault(sensor, field)
 
-            rows = []
-            for row_num, row in enumerate(reader, start=2):
-                try:
-                    processed_row = {
-                        canonical: float(row[canonical_to_original[canonical]])
-                        for canonical in CSVProcessor.REQUIRED_COLUMNS
-                    }
-                    rows.append(processed_row)
-                except ValueError as e:
-                    raise ValueError(f"Erro ao converter valores na linha {row_num}: {str(e)}")
+        missing = [name for name in SENSORS if name not in columns]
+        if missing:
+            raise ValueError(f"Colunas obrigatórias faltando: {', '.join(missing)}")
+        return columns
 
-            if not rows:
-                raise ValueError("Nenhuma linha de dados encontrada no CSV")
-
-            return rows
-
-        except Exception as e:
-            raise ValueError(f"Erro ao processar CSV: {str(e)}")
+    @staticmethod
+    def _parse_row(row: Dict[str, str], columns: Dict[str, str], delimiter: str, line: int) -> Dict[str, float]:
+        parsed = {}
+        for sensor, column in columns.items():
+            value = row[column] or ""
+            try:
+                parsed[sensor] = float(value.replace(",", ".") if delimiter == ";" else value)
+            except ValueError as error:
+                raise ValueError(f"Linha {line}: valor inválido em {sensor}: '{value[:30]}'") from error
+        return parsed

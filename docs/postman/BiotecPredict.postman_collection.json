@@ -134,7 +134,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": [],
+                  "src": "backend/tests/fixtures/csv/control/valid_ideal.csv",
                   "description": "Selecione um arquivo CSV com colunas: temperature, ph, dissolved_oxygen, pressure, agitator_speed"
                 }
               ]
@@ -167,7 +167,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": [],
+                  "src": "backend/tests/fixtures/csv/rejected/invalid_empty.csv",
                   "description": "Envie um arquivo CSV vazio (0 bytes)"
                 }
               ]
@@ -200,7 +200,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": [],
+                  "src": "backend/tests/fixtures/csv/rejected/invalid_missing_columns.csv",
                   "description": "CSV com apenas temperature e ph (faltam dissolved_oxygen, pressure, agitator_speed)"
                 }
               ]
@@ -240,11 +240,25 @@
             "method": "GET",
             "url": {
               "raw": "{{base_url}}/api/v1/batches",
-              "host": ["{{base_url}}"],
-              "path": ["api", "v1", "batches"],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "batches"
+              ],
               "query": [
-                { "key": "skip", "value": "0", "disabled": true },
-                { "key": "limit", "value": "100", "disabled": true }
+                {
+                  "key": "skip",
+                  "value": "0",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "disabled": true
+                }
               ]
             },
             "description": "Lista todos os batches. Suporta skip e limit para paginação."
@@ -271,11 +285,23 @@
             "method": "GET",
             "url": {
               "raw": "{{base_url}}/api/v1/batches?skip=0&limit=2",
-              "host": ["{{base_url}}"],
-              "path": ["api", "v1", "batches"],
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "batches"
+              ],
               "query": [
-                { "key": "skip", "value": "0" },
-                { "key": "limit", "value": "2" }
+                {
+                  "key": "skip",
+                  "value": "0"
+                },
+                {
+                  "key": "limit",
+                  "value": "2"
+                }
               ]
             },
             "description": "Testa paginação com limit=2."
@@ -531,12 +557,19 @@
             "url": "{{base_url}}/api/v1/predict",
             "description": "Predição direta sem necessidade de CSV. Fornece as features do sensor diretamente.",
             "header": [
-              { "key": "Content-Type", "value": "application/json" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"temperature\": 25.0,\n  \"ph\": 7.0,\n  \"dissolved_oxygen\": 85.0,\n  \"pressure\": 5.0,\n  \"agitator_speed\": 260.0\n}",
-              "options": { "raw": { "language": "json" } }
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }

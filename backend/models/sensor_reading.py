@@ -1,19 +1,10 @@
-"""
-Modelo SensorReading - Representa leituras de sensores do biorreator.
+"""Leitura dos sensores do biorreator."""
 
-Campos:
-- id: Identificador único
-- batch_id: Referência ao batch
-- temperature: Temperatura em °C (20-45)
-- ph: Potencial hidrogeniônico (4.0-9.0)
-- dissolved_oxygen: Oxigênio dissolvido em % (0-100)
-- pressure: Pressão em bar (0-10)
-- agitator_speed: Velocidade do agitador em RPM (0-500)
-"""
-
-from sqlalchemy import Column, Integer, Float, ForeignKey, DateTime
-from sqlalchemy.orm import relationship
 from datetime import datetime
+
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer
+from sqlalchemy.orm import relationship
+
 from backend.db.database import Base
 
 
@@ -31,7 +22,6 @@ class SensorReading(Base):
     agitator_speed = Column(Float, nullable=False)  # RPM
     recorded_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    # Relacionamento
     batch = relationship("Batch", back_populates="sensor_readings")
 
     def __repr__(self):

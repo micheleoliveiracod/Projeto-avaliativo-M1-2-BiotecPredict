@@ -1,6 +1,6 @@
 """Tests for database configuration values."""
 
-from backend.db.database import DATABASE_URL, engine, SessionLocal, Base, get_db
+from backend.db.database import DATABASE_URL, Base, SessionLocal, engine, get_db
 
 
 def test_database_url_is_sqlite():

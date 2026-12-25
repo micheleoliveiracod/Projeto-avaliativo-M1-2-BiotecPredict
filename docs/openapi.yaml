@@ -2,17 +2,18 @@ openapi: 3.0.3
 info:
   title: BiotecPredict API
   description: |
-    API para monitoramento de processos biotecnológicos com predição de riscos via ML.
+    API para avaliação de lotes de manufatura biotecnológica com predição de risco via ML.
 
     Permite upload de dados de sensores via CSV, análise de compliance GMP,
     predição de risco (LOW_RISK / MEDIUM_RISK / HIGH_RISK) e consulta de leituras por batch.
-  version: 1.0.0
+  version: 0.1.0
   contact:
     name: Michele Oliveira
-    email: dr.micheleluanaa@gmail.com
 
 servers:
   - url: http://localhost:8000
+    description: Docker
+  - url: http://localhost:8001
     description: Desenvolvimento local
 
 tags:
@@ -22,6 +23,10 @@ tags:
     description: Manufacturing Compliance Score (GMP)
   - name: prediction
     description: Predição de risco via ML (Random Forest)
+  - name: Health
+    description: Disponibilidade da API
+  - name: Root
+    description: Informações gerais
 
 paths:
 
@@ -33,10 +38,11 @@ paths:
       summary: Upload de arquivo CSV com dados de sensores
       description: |
         Processa o arquivo através do pipeline:
-        1. Parse CSV
-        2. Validação de ranges
-        3. Limpeza de dados
-        4. Persistência no banco
+        1. Leitura do CSV e mapeamento das colunas
+        2. Descarte das leituras fora do limite físico
+        3. Aviso de outliers estatísticos, sem remoção
+        4. Cálculo do score e do risco
+        5. Gravação do lote e das leituras em uma única transação
       operationId: uploadCsv
       requestBody:
         required: true
@@ -56,15 +62,24 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BatchResponse"
+                $ref: "#/components/schemas/UploadResponse"
               example:
                 id: 1
-                upload_date: "2026-06-07T14:00:00"
+                upload_date: "2026-06-07T14:00:00Z"
                 status: COMPLETED
                 compliance_score: 87.5
                 risk_prediction: LOW_RISK
+                rows_read: 100
+                rows_discarded: 1
+                warnings: ["Leitura 7 descartada: ph: valor 12.0 fora do range [4.0, 9.0]"]
+        "413":
+          description: Arquivo acima de 10MB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
         "400":
-          description: Arquivo inválido ou dados fora dos ranges esperados
+          description: CSV malformado ou nenhuma leitura dentro do limite físico
           content:
             application/json:
               schema:
@@ -79,7 +94,7 @@ paths:
   /api/v1/batches:
     get:
       tags: [batches]
-      summary: Listar todos os batches
+      summary: Listar batches, do mais recente para o mais antigo
       operationId: listBatches
       parameters:
         - name: skip
@@ -98,7 +113,7 @@ paths:
             type: integer
             default: 100
             minimum: 1
-            maximum: 1000
+            maximum: 500
       responses:
         "200":
           description: Lista de batches
@@ -152,13 +167,20 @@ paths:
                 classification: ACCEPTABLE
                 sensor_metrics:
                   temperature:
-                    mean: 25.3
-                    std: 0.8
-                    in_range_pct: 98.0
-                  ph:
-                    mean: 7.1
-                    std: 0.2
-                    in_range_pct: 100.0
+                    average: 25.3
+                    min: 24.6
+                    max: 26.1
+                    ideal_min: 24.0
+                    ideal_max: 26.0
+                    acceptable_min: 20.0
+                    acceptable_max: 30.0
+                    count: 10
+                    out_of_range: 0
+                    exceeds_tolerance: false
+                anomalous_readings:
+                  total_readings: 10
+                  readings_with_anomaly: 0
+                  by_sensor: {}
         "404":
           description: Batch ou leituras não encontrados
           content:
@@ -206,11 +228,11 @@ paths:
               example:
                 batch_id: 1
                 risk_prediction: LOW_RISK
-                confidence_score: 0.92
-                interpretation: "Processo dentro dos parâmetros normais"
+                confidence_score: 1.0
+                interpretation: "Processo dentro dos parâmetros esperados. Nenhuma ação imediata necessária."
                 recommendations:
-                  - "Manter parâmetros atuais"
-                  - "Monitoramento padrão a cada 30 minutos"
+                  - "Manter monitoramento contínuo"
+                  - "Prosseguir com processo conforme planejado"
         "404":
           description: Batch ou leituras não encontrados
           content:
@@ -242,6 +264,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PredictionResult"
+        "422":
+          description: Sensor ausente ou fora do limite físico
 
   /api/v1/model/info:
     get:
@@ -257,7 +281,7 @@ paths:
                 $ref: "#/components/schemas/ModelInfo"
               example:
                 model_type: RandomForestClassifier
-                n_estimators: 200
+                n_estimators: 100
                 features:
                   - temperature
                   - ph
@@ -269,11 +293,44 @@ paths:
                   - MEDIUM_RISK
                   - HIGH_RISK
                 feature_importance:
-                  temperature: 0.28
-                  ph: 0.24
-                  dissolved_oxygen: 0.22
-                  pressure: 0.15
-                  agitator_speed: 0.11
+                  temperature: 0.2012
+                  ph: 0.1972
+                  dissolved_oxygen: 0.1992
+                  pressure: 0.2038
+                  agitator_speed: 0.1986
+
+  # ── Health ────────────────────────────────────────────────────────────────────
+
+  /health:
+    get:
+      tags: [Health]
+      summary: Informa se a API está no ar
+      operationId: healthCheck
+      responses:
+        "200":
+          description: API disponível
+          content:
+            application/json:
+              example:
+                status: ok
+                service: BiotecPredict
+                version: 0.1.0
+
+  /:
+    get:
+      tags: [Root]
+      summary: Informa a versão e o endereço da documentação
+      operationId: root
+      responses:
+        "200":
+          description: Informações da API
+          content:
+            application/json:
+              example:
+                message: BiotecPredict API
+                version: 0.1.0
+                docs: /docs
+                redoc: /redoc
 
 # ── Components ────────────────────────────────────────────────────────────────
 
@@ -304,7 +361,8 @@ components:
           description: Data/hora do upload
         status:
           type: string
-          enum: [PENDING, PROCESSING, COMPLETED, FAILED]
+          description: O upload grava sempre COMPLETED
+          example: COMPLETED
         compliance_score:
           type: number
           format: float
@@ -317,6 +375,24 @@ components:
           enum: [LOW_RISK, MEDIUM_RISK, HIGH_RISK]
           nullable: true
 
+    UploadResponse:
+      allOf:
+        - $ref: "#/components/schemas/BatchResponse"
+        - type: object
+          required: [rows_read, rows_discarded, warnings]
+          properties:
+            rows_read:
+              type: integer
+              description: Leituras encontradas no arquivo
+            rows_discarded:
+              type: integer
+              description: Leituras fora do limite físico, não persistidas
+            warnings:
+              type: array
+              maxItems: 20
+              items:
+                type: string
+
     SensorInput:
       type: object
       required: [temperature, ph, dissolved_oxygen, pressure, agitator_speed]
@@ -325,26 +401,36 @@ components:
           type: number
           format: float
           description: "Temperatura em °C"
+          minimum: 20
+          maximum: 45
           example: 25.0
         ph:
           type: number
           format: float
-          description: pH (0–14)
+          description: pH (4–9)
+          minimum: 4
+          maximum: 9
           example: 7.0
         dissolved_oxygen:
           type: number
           format: float
           description: Oxigênio dissolvido em %
+          minimum: 0
+          maximum: 100
           example: 85.0
         pressure:
           type: number
           format: float
           description: Pressão em bar
+          minimum: 0
+          maximum: 10
           example: 5.0
         agitator_speed:
           type: number
           format: float
           description: Velocidade do agitador em RPM
+          minimum: 0
+          maximum: 500
           example: 250
 
     SensorReading:
@@ -374,16 +460,36 @@ components:
     SensorMetric:
       type: object
       properties:
-        mean:
+        average:
           type: number
           format: float
-        std:
+        min:
           type: number
           format: float
-        in_range_pct:
+        max:
           type: number
           format: float
-          description: Percentual de leituras dentro do range GMP
+        ideal_min:
+          type: number
+          format: float
+        ideal_max:
+          type: number
+          format: float
+        acceptable_min:
+          type: number
+          format: float
+        acceptable_max:
+          type: number
+          format: float
+        count:
+          type: integer
+          description: Total de leituras
+        out_of_range:
+          type: integer
+          description: Leituras fora da faixa aceitável
+        exceeds_tolerance:
+          type: boolean
+          description: Indica se mais de 10% das leituras estão fora da faixa aceitável
 
     ComplianceResponse:
       type: object
@@ -402,6 +508,18 @@ components:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/SensorMetric"
+        anomalous_readings:
+          type: object
+          description: Leituras fora da faixa aceitável. Informativo, não altera o score
+          properties:
+            total_readings:
+              type: integer
+            readings_with_anomaly:
+              type: integer
+            by_sensor:
+              type: object
+              additionalProperties:
+                type: integer
 
     PredictionResult:
       type: object
@@ -414,6 +532,7 @@ components:
           format: float
           minimum: 0
           maximum: 1
+          description: Fração das árvores que votaram na classe. Não é a probabilidade de falha do lote
         interpretation:
           type: string
         recommendations:

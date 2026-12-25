@@ -1,75 +1,30 @@
-"""
-Data Validator - Validação de ranges de sensores.
+"""Validação das leituras contra os limites físicos dos sensores."""
 
-Responsabilidades:
-- Validar ranges esperados
-- Detectar valores fora do range
-- Retornar status de validação
-"""
+from typing import Dict, List, Tuple
 
-from typing import List, Dict, Any, Tuple
+from backend.sensors import SENSOR_RANGES
 
 
 class DataValidator:
-    """Valida dados de sensores contra ranges esperados."""
-
-    RANGES = {
-        "temperature": (20, 45),  # °C
-        "ph": (4.0, 9.0),  # pH
-        "dissolved_oxygen": (0, 100),  # %
-        "pressure": (0, 10),  # bar
-        "agitator_speed": (0, 500),  # RPM
-    }
+    """Descarta leituras fisicamente impossíveis, inclusive NaN e infinito."""
 
     @staticmethod
-    def validate_row(row: Dict[str, Any]) -> Tuple[bool, List[str]]:
-        """
-        Validar uma linha de dados.
-
-        Args:
-            row: Dicionário com dados de sensores
-
-        Returns:
-            Tupla (is_valid, list_of_errors)
-        """
-        errors = []
-
-        for field, (min_val, max_val) in DataValidator.RANGES.items():
-            if field not in row:
-                errors.append(f"Campo obrigatório faltando: {field}")
-                continue
-
-            value = row[field]
-            if not isinstance(value, (int, float)):
-                errors.append(f"{field}: valor deve ser numérico")
-                continue
-
-            if value < min_val or value > max_val:
-                errors.append(
-                    f"{field}: valor {value} fora do range [{min_val}, {max_val}]"
-                )
-
-        return len(errors) == 0, errors
+    def validate_row(row: Dict[str, float]) -> List[str]:
+        """Retorna os erros da leitura; lista vazia se for válida."""
+        return [
+            f"{name}: valor {row[name]} fora do range [{sensor_range.physical_min}, {sensor_range.physical_max}]"
+            for name, sensor_range in SENSOR_RANGES.items()
+            if not sensor_range.is_physical(row[name])
+        ]
 
     @staticmethod
-    def validate_batch(rows: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[str]]:
-        """
-        Validar lote de dados.
-
-        Args:
-            rows: Lista de dicionários com dados de sensores
-
-        Returns:
-            Tupla (valid_rows, list_of_errors)
-        """
-        valid_rows = []
-        errors = []
-
-        for idx, row in enumerate(rows):
-            is_valid, row_errors = DataValidator.validate_row(row)
-            if is_valid:
-                valid_rows.append(row)
+    def validate_batch(rows: List[Dict[str, float]]) -> Tuple[List[Dict[str, float]], List[str]]:
+        """Retorna as leituras válidas e um aviso por leitura descartada."""
+        valid_rows, warnings = [], []
+        for number, row in enumerate(rows, start=1):
+            errors = DataValidator.validate_row(row)
+            if errors:
+                warnings.append(f"Leitura {number} descartada: {'; '.join(errors)}")
             else:
-                errors.append(f"Linha {idx + 1}: {'; '.join(row_errors)}")
-
-        return valid_rows, errors
+                valid_rows.append(row)
+        return valid_rows, warnings
