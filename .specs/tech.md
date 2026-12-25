@@ -72,6 +72,8 @@ frontend/                            → Dashboard
 
 ## Dataset
 
+Os dados do projeto são sintéticos. O dataset abaixo é a referência de domínio.
+
 **Fonte**: Big Data – Biopharmaceutical Manufacturing (Kaggle)  
 **Link**: https://www.kaggle.com/datasets/stephengoldie/big-databiopharmaceutical-manufacturing
 
@@ -86,9 +88,9 @@ frontend/                            → Dashboard
 
 ## Arquitetura de Processamento
 
-### Pipeline ETL Distribuído
+### Pipeline ETL em Camadas
 
-O BiotecPredict implementa um **pipeline ETL distribuído** seguindo o padrão de **Clean Architecture** com separação clara de responsabilidades:
+O BiotecPredict implementa um **pipeline ETL em camadas**, executado em um único processo, seguindo o padrão de **Clean Architecture** com separação clara de responsabilidades:
 
 | Etapa | Componente | Função | Localização |
 |-------|-----------|--------|-------------|
@@ -125,6 +127,7 @@ O BiotecPredict implementa um **pipeline ETL distribuído** seguindo o padrão d
 ### 6. Visualização
 - Dashboard React
 - Médias e faixas por sensor
+- Detalhes de qualquer lote do histórico
 - KPIs de qualidade
 
 ---
@@ -168,12 +171,11 @@ app.dependency_overrides[get_db] = override_get_db
 
 ---
 
-### Benefícios da Arquitetura ETL Distribuída
+### Benefícios da Arquitetura ETL em Camadas
 
 - **Separação de Responsabilidades**: Cada camada tem função bem definida
 - **Testabilidade**: Cada etapa pode ser testada independentemente
 - **Manutenibilidade**: Fácil localizar e modificar lógica específica
-- **Escalabilidade**: Possibilidade de paralelizar etapas
 - **Transparência**: o upload informa leituras descartadas e avisos
 - **Clean Architecture**: Segue princípios de design de software
 

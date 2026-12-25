@@ -59,14 +59,14 @@ Operadores de manufatura biofarmacêutica enfrentam desafios críticos:
 
 ### ✅ Solução Implementada
 
-BiotecPredict é uma plataforma SaaS end-to-end que:
+BiotecPredict é uma aplicação web de uso local que:
 
 - ✅ **Consolida dados de múltiplos sensores industriais** em um único dashboard
 - ✅ **Aplica regras determinísticas** para cálculo de Manufacturing Compliance Score (0-100)
 - ✅ **Utiliza machine learning** (RandomForestClassifier) para predição de risco
 - ✅ **Sinaliza desvios de especificação** por sensor no dashboard
 - ✅ **Fornece dashboard intuitivo**, atualizado automaticamente a cada 30 segundos
-- ✅ **Mantém histórico dos lotes** e das leituras processadas
+- ✅ **Mantém histórico dos lotes** e das leituras processadas, com os detalhes de cada lote
 
 **Domínio de referência:** [Big Data – Biopharmaceutical Manufacturing (Kaggle)](https://www.kaggle.com/datasets/stephengoldie/big-databiopharmaceutical-manufacturing)
 
@@ -95,7 +95,7 @@ O BiotecPredict foi desenvolvido com suporte completo de IA em todas as etapas d
 | **Documentação** | Geração automática | Kiro gera docstrings, README, API docs (Swagger) |
 | **CI/CD** | Automação de workflows | Kiro configura GitHub Actions para lint, testes, deploy |
 | **Validação** | Análise de qualidade | Kiro valida código, testes, cobertura |
-| **Rastreabilidade** | Logging de prompts | Kiro registra todos os prompts em `.kiro/prompt-logs/` |
+| **Rastreabilidade** | Logging de prompts | Durante o desenvolvimento, o Kiro registrou prompts em `.kiro/prompt-logs/`; os prompts organizados estão em `docs/prompts/` |
 
 #### 2. **Claude Code - Agente de Engenharia de Software**
 
@@ -152,7 +152,7 @@ O BiotecPredict foi desenvolvido com suporte completo de IA em todas as etapas d
 
 #### 5. **Hooks do Kiro - Automação de Eventos**
 
-**Hooks Implementados:**
+Hooks usados durante o desenvolvimento. A pasta `.kiro/` não faz mais parte do repositório, mas continua no histórico do Git.
 
 | Hook | Evento | Ação | Propósito |
 |------|--------|------|----------|
@@ -339,8 +339,8 @@ npm run dev
 ### ✅ Testes
 
 ```bash
-cd backend && pytest tests/pytest/      # 187 testes
-cd frontend && npx vitest run           # 20 testes
+cd backend && pytest tests/pytest/      # 188 testes
+cd frontend && npx vitest run           # 23 testes
 cd frontend && npm run test:e2e         # 17 testes Cypress, com backend e frontend no ar
 ```
 
@@ -387,6 +387,7 @@ cd frontend && npm run test:e2e         # 17 testes Cypress, com backend e front
 3. O envio começa na hora e o dashboard abre em seguida
 4. Se alguma leitura for descartada, a página permanece aberta com o aviso
 5. No dashboard, veja o Manufacturing Compliance Score e o risco
+6. Para rever outro lote, clique em "Ver detalhes" no histórico
 
 **Exemplo de CSV** (colunas exatas aceitas pelo `POST /api/v1/upload` — sem `batch_id` nem `timestamp`; cada arquivo enviado vira **um único lote**, e cada linha é uma leitura de sensor daquele lote):
 
@@ -410,7 +411,8 @@ Arquivo real equivalente: [`backend/tests/fixtures/csv/control/valid_ideal.csv`]
   "risk_prediction": "LOW_RISK",
   "rows_read": 10,
   "rows_discarded": 0,
-  "warnings": []
+  "warnings": [],
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -467,7 +469,8 @@ GET http://localhost:8000/api/v1/prediction/1
   "sensor_metrics": {
     "temperature": {"average": 25.01, "min": 24.6, "max": 25.5, "ideal_min": 24.0, "ideal_max": 26.0, "acceptable_min": 20.0, "acceptable_max": 30.0, "count": 10, "out_of_range": 0, "exceeds_tolerance": false}
   },
-  "anomalous_readings": {"total_readings": 10, "readings_with_anomaly": 0, "by_sensor": {}}
+  "anomalous_readings": {"total_readings": 10, "readings_with_anomaly": 0, "by_sensor": {}},
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -479,7 +482,8 @@ GET http://localhost:8000/api/v1/prediction/1
   "risk_prediction": "LOW_RISK",
   "confidence_score": 1.0,
   "interpretation": "Processo dentro dos parâmetros esperados. Nenhuma ação imediata necessária.",
-  "recommendations": ["Manter monitoramento contínuo", "Prosseguir com processo conforme planejado"]
+  "recommendations": ["Manter monitoramento contínuo", "Prosseguir com processo conforme planejado"],
+  "disclaimer": "Esta análise é baseada em dados históricos de manufatura. Não constitui recomendação de ação. A decisão final sobre ações corretivas é sempre da Supervisão/Coordenação."
 }
 ```
 
@@ -509,10 +513,13 @@ A IA (Claude Sonnet 4.6) gerou código com erros lógicos em três pontos do sis
 
 ### 🚀 Roadmap de Melhorias
 
+Os itens em aberto são próximas implementações, fora do escopo da versão atual.
+
 #### Fase 2: Integração em Tempo Real
 - [ ] Integração com sistemas SCADA
 - [ ] Dados em tempo real (não apenas batch)
 - [ ] Dashboard em tempo real
+- [ ] Visão agregada dos lotes (médias e tendências)
 - [ ] Alertas por email/SMS
 - [x] Análise de causa raiz de falhas com agente de IA (projeto complementar [Root-Spector](https://github.com/micheleoliveiracod/Root-Spector))
 
@@ -526,12 +533,15 @@ A IA (Claude Sonnet 4.6) gerou código com erros lógicos em três pontos do sis
 - [ ] Arquitetura de microserviços
 - [ ] Cache distribuído (Redis)
 - [ ] Message queue (RabbitMQ/Kafka)
+- [ ] Processamento em segundo plano para arquivos grandes, com filtro por status do lote
 
 #### Fase 5: Conformidade
 - [ ] Autenticação e autorização (OAuth2)
 - [ ] Criptografia de dados em repouso
 - [ ] Conformidade GDPR/HIPAA
 - [ ] Auditoria completa de operações
+- [ ] Relatório de conformidade em PDF
+- [ ] Política de retenção e limpeza periódica dos dados
 
 ---
 
@@ -597,7 +607,7 @@ Projeto do curso IA para DEVs (SCTEC e SENAI), com dados sintéticos. As evidên
 ## ⭐ Agradecimentos
 
 - **SCTEC e SENAI** - Programa de IA para DEVs
-- **Kaggle** - Dataset de Biopharmaceutical Manufacturing
+- **Kaggle** - Dataset de Biopharmaceutical Manufacturing, usado como referência de domínio
 - **Comunidade Open Source** - Ferramentas e bibliotecas utilizadas
 
 ---
@@ -610,7 +620,7 @@ Projeto do curso IA para DEVs (SCTEC e SENAI), com dados sintéticos. As evidên
 
 **Última atualização:** 24 de Dezembro de 2026
 
-**Status do Projeto:** ✅ MVP Concluído | ✅ Merge final em main concluído | Versão beta refatorada
+**Status do Projeto:** ✅ MVP Concluído | ✅ Merge final em main concluído
 
 ---
 

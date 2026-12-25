@@ -120,7 +120,8 @@ Estas regras definem o produto. Não as altere como efeito colateral de outra ta
 
 **Transparência** (`.specs/compliance.md`)
 - O dashboard sempre mostra o disclaimer completo e a confiança da predição. A decisão final é da Supervisão/Coordenação; o sistema não recomenda descarte por conta própria.
-- A spec também pede o disclaimer nas respostas da API e logs de auditoria. Nenhum dos dois está implementado: não os descreva como existentes.
+- A API devolve o mesmo texto no campo `disclaimer` do upload, de `/compliance`, `/prediction` e `/predict` (`DISCLAIMER` em `backend/schemas/batch.py`).
+- Não há logs de auditoria: não os descreva como existentes.
 
 **Contrato com o Root-Spector**
 - O projeto irmão lê este banco em modo somente leitura: tabelas `batches` e `sensor_readings`, lotes com `status='COMPLETED'` e `compliance_score` não nulo. Renomear tabela, coluna, status ou classe de risco quebra a integração.
