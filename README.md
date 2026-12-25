@@ -267,7 +267,7 @@ Usar erros como feedback para melhorar o código.
 
 **Backend:** Python 3.11+ | FastAPI 0.100+ | SQLAlchemy 2.0+ | SQLite 3.x
 
-**Frontend:** React 18+ | TypeScript 5.0+ | Vite 5.0+
+**Frontend:** React 18+ | TypeScript 5.0+ | Vite 6.4+
 
 **DevOps:** Docker 24.0+ | Docker Compose 2.20+ | GitHub Actions
 

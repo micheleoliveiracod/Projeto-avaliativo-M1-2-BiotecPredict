@@ -253,8 +253,8 @@ A classificação (`ACCEPTABLE`, `WARNING`, `CRITICAL`) não é coluna: é recal
 |---|---|---|
 | React | 18+ | Framework UI |
 | TypeScript | 5.0+ | Tipagem estática |
-| Vite | 5.0+ | Build tool |
-| Vitest | 1.0+ | Testes unitários |
+| Vite | 6.4+ | Build tool |
+| Vitest | 4.1+ | Testes unitários |
 | Cypress | 13+ | Testes E2E |
 
 ### DevOps
