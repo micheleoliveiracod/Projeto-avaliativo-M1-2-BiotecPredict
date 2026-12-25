@@ -48,7 +48,7 @@
 .retry-button {
   min-height: var(--control-height);
   background-color: var(--critical-fg);
-  color: white;
+  color: var(--on-accent);
   border: 1px solid var(--critical-fg);
   padding: 0 1rem;
   border-radius: var(--radius-sm);
@@ -92,6 +92,28 @@
 .loading-state p {
   color: var(--ink-soft);
   font-size: 15px;
+}
+
+/* Lote em exibição */
+.shown-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--control-height);
+  margin-bottom: 1rem;
+}
+
+.shown-batch-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.shown-batch-title:focus {
+  outline: none;
 }
 
 /* KPI Row */
@@ -162,7 +184,7 @@
 
 /* Compliance Card */
 .compliance-card {
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid var(--accent-border);
 }
 
 .score-display {
@@ -209,7 +231,7 @@
 
 /* Risk Card */
 .risk-card {
-  border-left: 4px solid var(--accent-art);
+  border-left: 4px solid var(--accent-border);
 }
 
 .risk-display {
@@ -322,6 +344,13 @@
   margin: 0 0 0.5rem 0;
 }
 
+.range-alert {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--critical-fg);
+  margin: 0 0 0.5rem 0;
+}
+
 .range-bar {
   width: 100%;
   height: 8px;
@@ -384,7 +413,7 @@
 .filter-select:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px #ddd8f5;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 /* Table Container */
@@ -424,7 +453,8 @@
   border-bottom: none;
 }
 
-.batch-table tbody tr:hover {
+.batch-table tbody tr:hover,
+.batch-table tbody tr.shown {
   background-color: var(--paper-sunken);
 }
 
@@ -500,7 +530,7 @@
   margin-top: 1.5rem;
 }
 
-.pagination-button {
+.secondary-button {
   min-height: var(--control-height);
   padding: 0 1rem;
   border: 2px solid var(--control-border);
@@ -513,12 +543,12 @@
   transition: all 0.2s;
 }
 
-.pagination-button:hover:not(:disabled) {
+.secondary-button:hover:not(:disabled) {
   background-color: var(--paper-sunken);
   border-color: var(--control-border-strong);
 }
 
-.pagination-button:disabled {
+.secondary-button:disabled {
   background-color: var(--disabled-bg);
   color: var(--disabled-fg);
   border-color: var(--disabled-bg);
@@ -568,7 +598,7 @@
   }
 
   .filters-row {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -587,7 +617,7 @@
   }
 
   .filters-row {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 

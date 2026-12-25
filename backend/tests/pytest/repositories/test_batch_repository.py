@@ -1,66 +1,36 @@
-"""
-Testes para BatchRepository (CRUD).
-
-Testa:
-- Create
-- Read
-- Update
-- Delete
-"""
+"""Testes de gravação e consulta de lotes."""
 
 import pytest
+from sqlalchemy.exc import IntegrityError
+
+from backend.db.repository import BatchRepository, SensorReadingRepository
 from backend.models import Batch
-from backend.db.repository import BatchRepository
 
 
-def test_create_batch(db_session):
-    """Testar criação de batch."""
-    batch = Batch(status="PENDING")
-    created = BatchRepository.create(db_session, batch)
+def test_create_with_readings_keeps_file_order(db_session, sample_sensor_readings):
+    batch = BatchRepository.create_with_readings(db_session, Batch(status="COMPLETED"), sample_sensor_readings)
 
-    assert created.id is not None
-    assert created.status == "PENDING"
+    readings = SensorReadingRepository.get_by_batch_id(db_session, batch.id)
+    assert [reading.temperature for reading in readings] == [25.0, 25.5]
 
 
-def test_get_batch_by_id(db_session):
-    """Testar obtenção de batch por ID."""
-    batch = Batch(status="COMPLETED")
-    created = BatchRepository.create(db_session, batch)
+def test_failure_leaves_no_partial_batch(db_session, sample_sensor_readings):
+    invalid = {**sample_sensor_readings[0], "ph": None}
 
-    retrieved = BatchRepository.get_by_id(db_session, created.id)
-    assert retrieved is not None
-    assert retrieved.id == created.id
+    with pytest.raises(IntegrityError):
+        BatchRepository.create_with_readings(db_session, Batch(status="COMPLETED"), [sample_sensor_readings[0], invalid])
 
-
-def test_get_all_batches(db_session):
-    """Testar listagem de batches."""
-    for i in range(3):
-        batch = Batch(status="COMPLETED")
-        BatchRepository.create(db_session, batch)
-
-    batches = BatchRepository.get_all(db_session)
-    assert len(batches) == 3
+    assert BatchRepository.get_all(db_session) == []
 
 
-def test_update_batch(db_session):
-    """Testar atualização de batch."""
-    batch = Batch(status="PENDING", compliance_score=0.0)
-    created = BatchRepository.create(db_session, batch)
+def test_get_all_returns_newest_first(db_session, sample_sensor_readings):
+    ids = [
+        BatchRepository.create_with_readings(db_session, Batch(status="COMPLETED"), sample_sensor_readings).id
+        for _ in range(3)
+    ]
 
-    updated = BatchRepository.update(
-        db_session, created.id, status="COMPLETED", compliance_score=85.0
-    )
-    assert updated.status == "COMPLETED"
-    assert updated.compliance_score == 85.0
+    assert [batch.id for batch in BatchRepository.get_all(db_session)] == ids[::-1]
 
 
-def test_delete_batch(db_session):
-    """Testar deleção de batch."""
-    batch = Batch(status="COMPLETED")
-    created = BatchRepository.create(db_session, batch)
-
-    deleted = BatchRepository.delete(db_session, created.id)
-    assert deleted is True
-
-    retrieved = BatchRepository.get_by_id(db_session, created.id)
-    assert retrieved is None
+def test_get_by_id_returns_none_when_missing(db_session):
+    assert BatchRepository.get_by_id(db_session, 999) is None

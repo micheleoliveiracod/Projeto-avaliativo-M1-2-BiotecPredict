@@ -30,8 +30,8 @@ Automatizar testes, lint, documentação e deploy através de GitHub Actions, ga
 - ✅ Adiciona issues/PRs ao Project Board e move os cards conforme o status
 
 ### CD - Deploy
-- ✅ Dispara via push de tag `v*` ou após o workflow "CI - Lint & Tests" concluir com sucesso na branch `main`
-- ❌ Não dispara em push direto a outras branches
+- ✅ Dispara somente via push de tag `v*`
+- ❌ Não dispara em push a branches
 
 ---
 
@@ -61,9 +61,8 @@ Automatizar testes, lint, documentação e deploy através de GitHub Actions, ga
 
 #### backend-lint
 - Lint com flake8 (erros críticos)
-- Formatação com black
-- Ordenação de imports com isort
-- Python 3.11+
+- Formatação com black e imports com isort (informativos, não bloqueiam)
+- Python 3.11
 
 #### backend-tests
 - Testes unitários com pytest
@@ -73,7 +72,7 @@ Automatizar testes, lint, documentação e deploy através de GitHub Actions, ga
 
 #### frontend-lint
 - Lint com ESLint
-- Node.js 18+
+- Node.js 20
 - Cache de npm
 
 #### frontend-tests
@@ -112,13 +111,12 @@ Automatizar testes, lint, documentação e deploy através de GitHub Actions, ga
 
 #### backend-lint
 - Lint com flake8 (erros críticos)
-- Formatação com black
-- Ordenação de imports com isort
-- Python 3.11+
+- Formatação com black e imports com isort (informativos, não bloqueiam)
+- Python 3.11
 
 #### frontend-lint
 - Lint com ESLint
-- Node.js 18+
+- Node.js 20
 - Cache de npm
 
 #### lint-status
@@ -139,13 +137,10 @@ Automatizar testes, lint, documentação e deploy através de GitHub Actions, ga
 
 **Trigger:**
 - Push de tags `v*` (releases)
-- Conclusão (com sucesso) do workflow "CI - Lint & Tests" na branch `main`
 
 **Nota Importante:**
-- ✅ Deploy dispara APENAS via tag `v*` ou via `workflow_run` do CI em `main`
-- ❌ Deploy NÃO dispara em push direto em `main`
-- ❌ Deploy NÃO dispara em push em outras branches
-- Sem `paths-ignore`: qualquer tag `v*` ou execução do CI em `main` aciona o job
+- Constrói as imagens, sobe os containers e confere `/health`; não publica em servidor
+- ❌ Não dispara em push a branches
 
 ---
 
@@ -155,9 +150,8 @@ Automatizar testes, lint, documentação e deploy através de GitHub Actions, ga
 
 **Trigger:**
 - Manual (`workflow_dispatch`)
-- Agendado (`schedule`, cron configurado para nunca executar na prática — placeholder até a suíte E2E estar pronta)
 
-**Status:** Desabilitado para execução automática nesta fase do projeto. Será ativado quando a suíte de testes E2E (Cypress) estiver consolidada (Sprints de frontend/testes automatizados).
+**Status:** suíte com 17 testes, executada sob demanda.
 
 **Jobs:**
 
@@ -189,21 +183,16 @@ Automatizar testes, lint, documentação e deploy através de GitHub Actions, ga
 
 ### Backend (Python)
 
-**Arquivo:** `backend/pyproject.toml`
+**Arquivos:** `backend/pyproject.toml` (black, isort e cobertura) e `backend/tests/pytest/pytest.ini` (pytest)
 
 ```toml
-[tool.pytest.ini_options]
-testpaths = ["tests/pytest"]
-addopts = "--cov=. --cov-report=html --cov-report=xml"
-
-[tool.coverage.run]
-omit = ["*/tests/*", "*/venv/*"]
-
 [tool.black]
-line-length = 88
+line-length = 127
+target-version = ['py311']
 
 [tool.isort]
 profile = "black"
+line_length = 127
 ```
 
 **Arquivo:** `backend/.flake8`
@@ -222,7 +211,6 @@ exclude = .git,__pycache__,venv
 module.exports = {
   root: true,
   env: { browser: true, es2020: true },
-  extends: ['eslint:recommended', 'plugin:react/recommended'],
   rules: { /* ... */ }
 }
 ```
@@ -282,7 +270,7 @@ pytest tests/pytest/ --cov=. --cov-report=html
 **Frontend:**
 ```bash
 cd frontend
-npm run test:coverage
+npm run test:coverage -- --run
 ```
 
 **E2E:**
@@ -346,6 +334,6 @@ Ao trabalhar com CI/CD:
 
 ---
 
-**Versão**: 0.1.0  
-**Data**: 24 de Maio de 2026  
+**Versão**: 0.2.0  
+**Data**: Dezembro de 2026  
 **Status**: ✅ CI/CD Documentado

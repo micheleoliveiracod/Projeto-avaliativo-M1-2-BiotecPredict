@@ -1,5 +1,5 @@
-"""Schemas Pydantic para validação de entrada/saída da API."""
+"""Schemas de entrada e saída da API."""
 
-from .batch import BatchCreate, BatchResponse, BatchUpdate
+from .batch import DISCLAIMER, BatchResponse, BatchSensorsResponse, SensorInput, SensorReadingResponse, UploadResponse
 
-__all__ = ["BatchCreate", "BatchResponse", "BatchUpdate"]
+__all__ = ["DISCLAIMER", "BatchResponse", "BatchSensorsResponse", "SensorInput", "SensorReadingResponse", "UploadResponse"]

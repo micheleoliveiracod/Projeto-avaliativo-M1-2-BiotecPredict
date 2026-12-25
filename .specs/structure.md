@@ -11,6 +11,7 @@ Organização de diretórios: backend Python (processamento, ML e API) e fronten
 ├── backend/
 │   ├── api/
 │   │   ├── __init__.py
+│   │   ├── dependencies.py          # Busca de lote e leituras compartilhada entre rotas
 │   │   └── routes/
 │   │       ├── __init__.py
 │   │       ├── batch.py             # POST /upload · GET /batches · GET /batch/{id} · GET /batch/{id}/sensors
@@ -23,10 +24,7 @@ Organização de diretórios: backend Python (processamento, ML e API) e fronten
 │   │
 │   ├── ml/
 │   │   ├── __init__.py
-│   │   ├── model.py                 # RandomForestClassifier: treino sintético + inferência + save/load .pkl
-│   │   └── models/
-│   │       ├── risk_predictor.pkl   # Modelo serializado (gerado em runtime se ausente)
-│   │       └── scaler.pkl           # StandardScaler serializado
+│   │   └── model.py                 # RandomForestClassifier: treino em memória + inferência
 │   │
 │   ├── models/
 │   │   ├── __init__.py
@@ -37,19 +35,19 @@ Organização de diretórios: backend Python (processamento, ML e API) e fronten
 │   │   ├── __init__.py
 │   │   ├── csv_processor.py         # Leitura e parsing de CSV com mapeamento de aliases de colunas
 │   │   ├── data_validator.py        # Validação de ranges físicos (temp 20-45 · pH 4-9 · DO 0-100 · pressão 0-10 · RPM 0-500)
-│   │   └── data_cleaner.py          # Limpeza de dados (nulos, outliers)
+│   │   └── data_cleaner.py          # Detecção de outliers (não remove leituras)
 │   │
 │   ├── schemas/
 │   │   ├── __init__.py
-│   │   └── batch.py                 # BatchCreate · BatchResponse · BatchUpdate
+│   │   └── batch.py                 # Respostas da API e SensorInput
 │   │
-│   ├── scripts/
+│   ├── scripts/                     # Usados na construção do projeto; não fazem parte da execução
 │   │   ├── generate_api_docs.py     # Geração de documentação da API
 │   │   └── generate_docstrings.py   # Geração de docstrings
 │   │
 │   ├── services/
 │   │   ├── __init__.py
-│   │   ├── batch_service.py         # Orquestração do pipeline CSV → DB → compliance → ML → COMPLETED
+│   │   ├── batch_service.py         # Orquestração: CSV → validação → compliance → ML → gravação em uma transação
 │   │   ├── compliance_service.py    # Cálculo do Manufacturing Compliance Score
 │   │   └── ml_service.py            # Predição de risco com RandomForest
 │   │
@@ -83,38 +81,14 @@ Organização de diretórios: backend Python (processamento, ML e API) e fronten
 │   │   └── pytest/
 │   │       ├── __init__.py
 │   │       ├── conftest.py          # Fixtures: test_engine (StaticPool) · db_session · client
-│   │       ├── fixtures/            # Fixtures Python auxiliares
-│   │       │   └── __init__.py
-│   │       ├── unit/
-│   │       │   ├── __init__.py
-│   │       │   ├── test_models.py
-│   │       │   ├── test_schemas.py
-│   │       │   ├── test_processors.py
-│   │       │   ├── test_services.py
-│   │       │   └── test_validators.py
-│   │       ├── integration/
-│   │       │   ├── __init__.py
-│   │       │   ├── test_api_integration.py   # 63 testes — Health · Upload · Batches · Compliance · Prediction · ML
-│   │       │   ├── test_routes.py
-│   │       │   ├── test_batch_service.py
-│   │       │   ├── test_compliance_service.py
-│   │       │   └── test_ml_service.py
-│   │       ├── repositories/
-│   │       │   ├── __init__.py
-│   │       │   ├── test_batch_repository.py
-│   │       │   └── test_sensor_reading_repository.py
-│   │       ├── database/
-│   │       │   ├── __init__.py
-│   │       │   └── test_database.py
-│   │       ├── health/
-│   │       │   ├── __init__.py
-│   │       │   └── test_health.py
-│   │       └── test_services/
-│   │           ├── __init__.py
-│   │           ├── test_compliance_service.py
-│   │           └── test_ml_service.py
+│   │       ├── unit/test_processors.py
+│   │       ├── integration/         # test_api_integration.py · test_fixtures_csv.py
+│   │       ├── repositories/test_batch_repository.py
+│   │       ├── database/            # test_database.py · test_db_config.py
+│   │       └── test_services/       # test_compliance_service.py · test_ml_service.py
 │   │
-│   ├── main.py                      # Entry point FastAPI · CORS · routers · health check · /
+│   ├── main.py                      # Entry point FastAPI · routers · health check · /
+│   ├── sensors.py                   # Faixas dos sensores: fonte única do backend
 │   ├── setup_db.py                  # Script de inicialização e seed do banco
 │   └── requirements.txt
 │
@@ -123,12 +97,15 @@ Organização de diretórios: backend Python (processamento, ML e API) e fronten
 │   │   ├── components/
 │   │   │   ├── Layout/
 │   │   │   │   ├── Layout.tsx
-│   │   │   │   └── Layout.module.css
+│   │   │   │   ├── Navigation.tsx
+│   │   │   │   └── *.module.css
+│   │   │   ├── Masthead/                # Faixa com a marca
 │   │   │   ├── UploadCard/
 │   │   │   │   ├── UploadCard.tsx
 │   │   │   │   └── UploadCard.css
 │   │   │   └── Dashboard/
 │   │   │       ├── Dashboard.tsx
+│   │   │       ├── dashboardApi.ts
 │   │   │       └── Dashboard.css
 │   │   │
 │   │   ├── pages/
@@ -137,11 +114,10 @@ Organização de diretórios: backend Python (processamento, ML e API) e fronten
 │   │   │   └── Dashboard/
 │   │   │       └── Dashboard.tsx
 │   │   │
-│   │   ├── services/
-│   │   │   └── api.ts               # Axios · baseURL: /api/v1 (Vite proxy → :8001)
-│   │   │
+│   │   ├── styles/tokens.css        # Tokens do design system (ver frontend/DESIGN.md)
 │   │   └── App.tsx                  # BrowserRouter · Layout · Routes (/ e /dashboard)
 │   │
+│   ├── cypress/e2e/                 # upload · dashboard · filtros e paginação
 │   ├── public/
 │   ├── package.json
 │   ├── tsconfig.json
@@ -150,41 +126,33 @@ Organização de diretórios: backend Python (processamento, ML e API) e fronten
 ├── docs/
 │   ├── PRD.md                           # Product Requirements Document completo
 │   ├── DIAGRAMAS.md                     # 9 diagramas Mermaid (Arquitetura · ER · Sequência · ML · CI/CD · estados)
-│   ├── check-list-requisitos.md         # Checklist de entrega do projeto avaliativo
 │   ├── analise-resultados.md            # Guia de interpretação de resultados (indicadores, faixas, cenários)
-│   ├── cenarios-de-uso.md               # 2 cenários de uso com comandos curl e respostas esperadas
-│   ├── ciclos-geracao-refinamento-codigo.md
-│   ├── design-system.md
+│   ├── cenarios-de-uso.md               # 3 cenários de uso com comandos curl e respostas esperadas
+│   ├── consideracao-sobre-IAs.md        # Consideração crítica sobre o uso de IA
+│   ├── m07-saida-incorreta-ia.md        # Casos de saída incorreta da IA
+│   ├── openapi.yaml                     # Contrato da API
 │   ├── postman/
 │   │   └── BiotecPredict.postman_collection.json  # Coleção com testes para todos os endpoints
-│   └── prompts/
-│       ├── 01-arquitetura.md
-│       ├── 02-geracao-codigo.md
-│       ├── 03-refatoracao.md
-│       ├── 04-testes.md
-│       ├── 05-pipeline-cicd.md
-│       ├── 06-documentacao.md
-│       └── 07-analise-critica.md
+│   └── prompts/                         # Prompts usados em cada etapa (01 a 07)
 │
 ├── deploy/
-│   ├── docker-compose.yml       # Orquestra backend + frontend + volumes persistentes
-│   ├── Dockerfile.backend       # Python 3.13-slim + uvicorn
-│   ├── Dockerfile.frontend      # Node 18 build → nginx Alpine serve
+│   ├── docker-compose.yml       # Orquestra backend + frontend + bind mount do banco
+│   ├── Dockerfile.backend       # Python 3.11-slim + uvicorn
+│   ├── Dockerfile.frontend      # Node 20 build → nginx Alpine serve
 │   ├── nginx.conf               # Proxy /api e /health para backend; SPA fallback
 │   ├── start.bat                # start / stop / restart / logs / status / clean (Windows)
-│   ├── start.sh                 # Mesmo para Mac/Linux
-│   └── .gitignore
+│   └── start.sh                 # Mesmo para Mac/Linux
 │
 ├── scripts/
-│   └── project-planning/
-│       ├── create_all_issues.py
-│       ├── create_sprint0_issues.py
-│       └── README.md
+│   └── project-planning/            # Scripts de issues, branches e board do GitHub
 │
 ├── .github/
 │   └── workflows/
-│       ├── ci.yml                   # Lint · pytest · Vitest · API integration
-│       └── e2e-tests.yml            # Playwright end-to-end
+│       ├── ci.yml                   # Lint · pytest · Vitest · Newman (PR e push em develop)
+│       ├── release-lint.yml         # Apenas lint (PR para main e push em release/*)
+│       ├── cd.yml                   # Build das imagens e health check (tags v*)
+│       ├── e2e-tests.yml            # Cypress, disparo manual
+│       └── project-automation.yml   # Project Board
 │
 ├── .specs/                          # Contexto permanente do agente (specs, arquitetura, processos)
 │   ├── product.md
@@ -197,8 +165,10 @@ Organização de diretórios: backend Python (processamento, ML e API) e fronten
 │   ├── gitflow.md
 │   └── localizacao.md
 │
+├── .dockerignore
 ├── .env.example
-├── pytest.ini                       # Configuração global do pytest
+├── .venv.example                    # Passos para criar o ambiente virtual
+├── CLAUDE.md                        # Orientações para agentes de código
 ├── README.md
 └── LICENSE
 ```
@@ -230,7 +200,7 @@ Processamento de dados brutos — camada TRANSFORM do ETL.
 |---|---|---|
 | `csv_processor.py` | Leitura e parsing de CSV | — |
 | `data_validator.py` | Validação de ranges físicos | temp 20-45°C · pH 4-9 · DO 0-100% · pressão 0-10 bar · RPM 0-500 |
-| `data_cleaner.py` | Limpeza de nulos e outliers | — |
+| `data_cleaner.py` | Sinaliza outliers, sem remover leituras | — |
 
 ---
 
@@ -240,7 +210,7 @@ Lógica de negócio — orquestração e cálculos.
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `batch_service.py` | Pipeline completo: CSV → validação → limpeza → DB → compliance → ML → COMPLETED |
+| `batch_service.py` | Pipeline completo: CSV → validação → outliers → compliance → ML → gravação como COMPLETED |
 | `compliance_service.py` | Score 0-100 por regras determinísticas; faixas aceitável e ideal por sensor |
 | `ml_service.py` | RandomForestClassifier: LOW_RISK / MEDIUM_RISK / HIGH_RISK + confidence |
 
@@ -280,29 +250,17 @@ arquivo em disco, então não há um segundo `.db` de teste para manter sincroni
 
 ---
 
-### `backend/ml/models/`
-
-Artefatos do modelo de ML.
-
-| Arquivo | Conteúdo |
-|---|---|
-| `risk_predictor.pkl` | RandomForestClassifier serializado |
-| `scaler.pkl` | StandardScaler serializado |
-
-> Paths carregados via `os.path.dirname(os.path.abspath(__file__))` para evitar problemas com diretório de trabalho.
-
----
-
 ### `backend/tests/`
 
 Suíte de testes organizada em duas camadas:
 
 | Diretório | Propósito |
 |---|---|
-| `tests/fixtures/csv/` | CSVs compartilhados por pytest, Postman e E2E, organizados por propósito: `control/` (comportamento correto), `bugs/` (reproduz divergências Compliance × ML conhecidas), `rejected/` (upload deve dar HTTP 400), `performance/` (teste de carga) — ver `tests/fixtures/csv/README.md` |
+| `tests/fixtures/csv/` | CSVs compartilhados por pytest, Postman e E2E, organizados por propósito: `control/` (comportamento correto), `bugs/` (regressão dos bugs de cálculo corrigidos), `rejected/` (upload deve dar HTTP 400), `performance/` (teste de carga) — ver `tests/fixtures/csv/README.md` |
 | `tests/pytest/conftest.py` | `test_engine` (SQLite in-memory + StaticPool) · `db_session` · `client` (override get_db) |
-| `tests/pytest/integration/test_api_integration.py` | 63 testes de integração — todos os endpoints verificados |
-| `tests/pytest/unit/` | Testes unitários de modelos, schemas, processors, services |
+| `tests/pytest/integration/test_api_integration.py` | Todos os endpoints |
+| `tests/pytest/integration/test_fixtures_csv.py` | Score, classificação e risco esperados de cada fixture CSV |
+| `tests/pytest/unit/` · `test_services/` · `repositories/` · `database/` | Processadores, serviços, repositórios e banco |
 
 ---
 
@@ -312,7 +270,8 @@ Componentes reutilizáveis da interface.
 
 | Componente | Responsabilidade |
 |---|---|
-| `Layout` | Navbar + container principal das páginas |
+| `Layout` | Navegação, conteúdo e rodapé |
+| `Masthead` | Faixa com a marca no topo das páginas |
 | `UploadCard` | Interface de drag-and-drop para upload de CSV |
 | `Dashboard` | Tabela de batches com filtros + cards de KPI (compliance score, risk, sensor data) |
 
@@ -325,7 +284,7 @@ Páginas da aplicação (rotas).
 | Página | Rota | Responsabilidade |
 |---|---|---|
 | `Upload` | `/` | Interface principal de upload de CSV |
-| `Dashboard` | `/dashboard` | Visualização de batches, KPIs e gráficos |
+| `Dashboard` | `/dashboard` | KPIs do último lote, sensores e histórico |
 
 ---
 
@@ -338,8 +297,9 @@ Documentação do projeto.
 | `PRD.md` | Product Requirements Document (requisitos, modelo de dados, stack, user stories, diagramas) |
 | `DIAGRAMAS.md` | 9 diagramas Mermaid: arquitetura, ER, sequência, compliance, ML, frontend, backend, CI/CD, estados |
 | `postman/BiotecPredict.postman_collection.json` | Coleção Postman com testes para todos os endpoints (variável `{{base_url}}`) |
-| `check-list-requisitos.md` | Checklist de entrega |
-| `design-system.md` | Paleta de cores, tipografia, componentes, grid, acessibilidade |
+| `openapi.yaml` | Contrato da API |
+| `cenarios-de-uso.md` | 3 cenários com respostas reais da API |
+| `analise-resultados.md` | Interpretação do score, do risco e do dashboard |
 | `prompts/` | 7 arquivos com prompts organizados por etapa de desenvolvimento |
 
 ---
@@ -356,14 +316,14 @@ Documentação do projeto.
 
 ---
 
-## Pipeline ETL Distribuído
+## Pipeline ETL em Camadas
 
-O BiotecPredict implementa um **pipeline ETL distribuído** seguindo o padrão de **Clean Architecture**:
+O BiotecPredict implementa um **pipeline ETL em camadas** seguindo o padrão de **Clean Architecture**:
 
 | Etapa | Componente | Responsabilidade | Localização |
 |---|---|---|---|
 | **EXTRACT** | API REST | Recebe arquivo CSV | `api/routes/batch.py` — POST /upload |
-| **TRANSFORM** | Processors | Parsing · validação de ranges · limpeza | `processors/csv_processor.py` · `data_validator.py` · `data_cleaner.py` |
+| **TRANSFORM** | Processors | Parsing · validação de ranges · aviso de outliers | `processors/csv_processor.py` · `data_validator.py` · `data_cleaner.py` |
 | **LOAD** | Services + DB | Persistência em SQLite | `services/batch_service.py` + `db/repository.py` |
 | **ANALYZE** | Services | Score de compliance + predição ML | `services/compliance_service.py` · `ml_service.py` |
 | **SERVE** | API REST | Exposição dos resultados | `api/routes/compliance.py` · `prediction.py` |
@@ -380,23 +340,23 @@ backend/processors/csv_processor.py  → parsing em lista de dicts
     ↓
 backend/processors/data_validator.py → validação de ranges físicos
     ↓
-backend/processors/data_cleaner.py   → limpeza de nulos/outliers
+backend/processors/data_cleaner.py   → aviso de outliers, sem remoção
     ↓
-backend/services/batch_service.py    → cria Batch + SensorReadings no SQLite
+backend/services/compliance_service.py → score
     ↓
-backend/db/repository.py             → BatchRepository · SensorReadingRepository
+backend/services/ml_service.py       → risco (nulo se falhar)
+    ↓
+backend/db/repository.py             → Batch + SensorReadings em uma transação
     ↓
 SQLite (Biotecpredict.db)            → persistência
     ↓
-GET /compliance/{id}                 → backend/services/compliance_service.py
+GET /compliance/{id} e /prediction/{id} → recalculados a partir das leituras salvas
     ↓
-GET /prediction/{id}                 → backend/services/ml_service.py
-    ↓
-frontend/pages/Dashboard             → visualização de KPIs e gráficos
+frontend/src/pages/Dashboard         → KPIs, sensores e histórico
 ```
 
 ---
 
-**Versão**: 0.2.0
-**Data**: Junho de 2026
+**Versão**: 0.3.0
+**Data**: Dezembro de 2026
 **Status**: ✅ Estrutura Implementada e Testada

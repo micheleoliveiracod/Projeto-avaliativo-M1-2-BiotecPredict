@@ -3,14 +3,7 @@
 import pytest
 from sqlalchemy import text
 
-from backend.db.database import (
-    Base,
-    DATABASE_URL,
-    SessionLocal,
-    engine,
-    get_db,
-    init_db,
-)
+from backend.db.database import DATABASE_URL, Base, SessionLocal, engine, get_db, init_db
 
 
 class TestDatabaseConfiguration:
@@ -61,6 +54,7 @@ class TestGetDbDependency:
 
     def test_get_db_yields_session(self):
         from sqlalchemy.orm import Session
+
         gen = get_db()
         db = next(gen)
         assert isinstance(db, Session)
@@ -78,12 +72,14 @@ class TestInitDb:
 
     def test_batches_table_exists(self):
         from sqlalchemy import inspect
+
         inspector = inspect(engine)
         tables = inspector.get_table_names()
         assert "batches" in tables
 
     def test_sensor_readings_table_exists(self):
         from sqlalchemy import inspect
+
         inspector = inspect(engine)
         tables = inspector.get_table_names()
         assert "sensor_readings" in tables
@@ -92,5 +88,6 @@ class TestInitDb:
 class TestDatabaseEnvironmentVariables:
     def test_pool_size_env(self, monkeypatch):
         import os
+
         pool_size = os.getenv("DB_POOL_SIZE", "5")
         assert pool_size == "5"

@@ -8,10 +8,7 @@ cd "$SCRIPT_DIR"
 case "$ACTION" in
   start)
     echo "[BiotecPredict] Iniciando sistema..."
-    docker compose up -d --build
-    echo ""
-    echo "Aguardando serviços ficarem prontos..."
-    sleep 20
+    docker compose up -d --build --wait
     echo ""
     echo "[OK] Sistema iniciado!"
     echo ""
@@ -41,12 +38,12 @@ case "$ACTION" in
     docker compose ps
     ;;
   clean)
-    echo "[AVISO] Isso vai remover os containers e o modelo de ML treinado!"
+    echo "[AVISO] Isso vai remover os containers!"
     echo "O banco de dados NÃO é apagado - fica em backend/data/Biotecpredict.db."
     read -p "Tem certeza? (s/N): " CONFIRM
     if [[ "$CONFIRM" =~ ^[sS]$ ]]; then
       docker compose down -v
-      echo "[OK] Containers e modelo de ML removidos. Banco de dados preservado."
+      echo "[OK] Containers removidos. Banco de dados preservado."
     else
       echo "Operação cancelada."
     fi
@@ -59,6 +56,6 @@ case "$ACTION" in
     echo "  restart  - Reiniciar o sistema"
     echo "  logs     - Ver logs (logs backend / logs frontend)"
     echo "  status   - Ver status dos containers"
-    echo "  clean    - Remover tudo, incluindo dados"
+    echo "  clean    - Remover os containers (preserva o banco)"
     ;;
 esac

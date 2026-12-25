@@ -111,7 +111,7 @@ jobs:
       - name: Lint with ESLint
         run: |
           cd frontend
-          npm run lint || true
+          npm run lint
 
   frontend-tests:
     runs-on: ubuntu-latest
@@ -135,7 +135,7 @@ jobs:
       - name: Run Vitest with coverage
         run: |
           cd frontend
-          npm run test:coverage || npm run test
+          npm run test:coverage -- --run
       
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v3
@@ -163,15 +163,15 @@ jobs:
 
       - name: Start FastAPI server
         run: |
-          python -m uvicorn backend.main:app --host 0.0.0.0 --port 8001 &
-          sleep 5
+          python -m uvicorn backend.main:app --port 8001 &
+          curl --retry 30 --retry-delay 1 --retry-connrefused -fsS http://localhost:8001/health
         env:
           DATABASE_URL: sqlite:///./Biotecpredict.db
 
       - name: Set up Node.js for Newman
         uses: actions/setup-node@v3
         with:
-          node-version: '18'
+          node-version: '20'
 
       - name: Install Newman
         run: npm install -g newman
@@ -180,7 +180,7 @@ jobs:
         run: |
           newman run docs/postman/BiotecPredict.postman_collection.json \
             --reporters cli,json \
-            --reporter-json-export postman-results.json || true
+            --reporter-json-export postman-results.json
 
   build-status:
     runs-on: ubuntu-latest
@@ -194,7 +194,8 @@ jobs:
           if [ "${{ needs.backend-lint.result }}" = "failure" ] || \
              [ "${{ needs.backend-tests.result }}" = "failure" ] || \
              [ "${{ needs.frontend-lint.result }}" = "failure" ] || \
-             [ "${{ needs.frontend-tests.result }}" = "failure" ]; then
+             [ "${{ needs.frontend-tests.result }}" = "failure" ] || \
+             [ "${{ needs.api-integration-tests.result }}" = "failure" ]; then
             echo "❌ CI Pipeline Failed"
             exit 1
           else

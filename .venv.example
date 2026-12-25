@@ -1,0 +1,20 @@
+# .venv.example
+#
+# O diretório .venv/ não é versionado (veja .gitignore). Este arquivo documenta
+# como recriar o ambiente virtual usado neste projeto.
+#
+# Versão do Python usada: 3.12.10 (CI e Docker: 3.11)
+
+# 1. Criar o ambiente virtual na raiz do repositório
+python -m venv .venv
+
+# 2. Ativar o ambiente
+#    Windows (PowerShell):
+.venv\Scripts\Activate.ps1
+#    Windows (cmd):
+.venv\Scripts\activate.bat
+#    Linux/macOS:
+source .venv/bin/activate
+
+# 3. Instalar as dependências do projeto
+pip install -r backend/requirements.txt

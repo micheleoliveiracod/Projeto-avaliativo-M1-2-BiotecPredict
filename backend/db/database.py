@@ -1,59 +1,32 @@
-"""
-Configuração do banco de dados SQLAlchemy.
+"""Conexão com o banco de dados."""
 
-Fornece:
-- Base: Classe base para todos os modelos
-- engine: Engine do SQLAlchemy
-- SessionLocal: Factory de sessões
-- get_db: Dependency injection para FastAPI
-"""
+import os
+from pathlib import Path
+from typing import Generator
 
 from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, Session
-from typing import Generator
-import os
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
-# Caminho absoluto e único do banco, ancorado neste arquivo (não no cwd de quem
-# invoca o processo) — evita que "uvicorn backend.main:app" gere um .db num lugar
-# e "cd backend && python main.py" gere outro. Em produção/Docker, DATABASE_URL
-# é sempre definida via variável de ambiente (ver deploy/docker-compose.yml) e
-# sobrepõe este default.
-_BASE_DIR = os.path.dirname(os.path.abspath(__file__))  # backend/db/
-_DEFAULT_DB_PATH = os.path.join(_BASE_DIR, "..", "data", "Biotecpredict.db")
+# Caminho absoluto, para não depender do diretório de execução.
+_DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "Biotecpredict.db"
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    f"sqlite:///{_DEFAULT_DB_PATH}"
-)
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{_DEFAULT_DB_PATH}")
 
-# Garante que a pasta do arquivo SQLite exista antes de abrir a conexão
-# (sqlite3 não cria diretórios pai sozinho)
-if DATABASE_URL.startswith("sqlite:///") and DATABASE_URL not in ("sqlite:///:memory:",):
-    db_dir = os.path.dirname(DATABASE_URL.replace("sqlite:///", "", 1))
-    if db_dir:
-        os.makedirs(db_dir, exist_ok=True)
+_url = make_url(DATABASE_URL)
+_is_sqlite = _url.get_backend_name() == "sqlite"
 
-# Criar engine
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {}
-)
+# O SQLite não cria a pasta do arquivo.
+if _is_sqlite and _url.database and _url.database != ":memory:":
+    Path(_url.database).parent.mkdir(parents=True, exist_ok=True)
 
-# Criar factory de sessões
+engine = create_engine(_url, connect_args={"check_same_thread": False} if _is_sqlite else {})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-# Criar classe base para modelos
 Base = declarative_base()
 
 
 def get_db() -> Generator[Session, None, None]:
-    """
-    Dependency injection para obter sessão do banco de dados.
-    
-    Yields:
-        Session: Sessão do banco de dados
-    """
+    """Fornece uma sessão por requisição."""
     db = SessionLocal()
     try:
         yield db
@@ -61,6 +34,8 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-def init_db():
-    """Inicializar banco de dados criando todas as tabelas."""
+def init_db() -> None:
+    """Cria as tabelas que ainda não existem."""
+    from backend import models  # noqa: F401 - registra os modelos em Base
+
     Base.metadata.create_all(bind=engine)

@@ -31,6 +31,9 @@
   --accent-deep: #3f3480; /* texto sobre --accent-soft */
   --accent-border: #d9d3f2; /* borda da caixa de mensagem */
   --accent-soft: #f1eefc; /* faixa de título / callout */
+  --on-accent: #ffffff; /* texto sobre fundo cheio */
+  --focus-ring: #ddd8f5;
+  --brand-band: #161826; /* faixa da logo */
   --accent-art: #9184d9; /* reservado à arte da marca própria do BiotecPredict */
 
   /* controles: alvos grandes, porque quem usa está no piso de produção */
@@ -42,6 +45,7 @@
   --disabled-fg: #82828b;
 
   --shadow: 0 0 0 1px #e4e5e9;
+  --shadow-button: 0 1px 2px rgba(29, 29, 33, 0.18);
   --shadow-lg: 0 1px 2px rgba(29, 29, 33, 0.05), 0 12px 32px rgba(29, 29, 33, 0.08);
 
   /* semáforo: verde, âmbar e vermelho sobre superfície clara. Fundo
