@@ -6,7 +6,7 @@ info:
 
     Permite upload de dados de sensores via CSV, análise de compliance GMP,
     predição de risco (LOW_RISK / MEDIUM_RISK / HIGH_RISK) e consulta de leituras por batch.
-  version: 0.1.0
+  version: 1.1.0
   contact:
     name: Michele Oliveira
 
@@ -314,7 +314,7 @@ paths:
               example:
                 status: ok
                 service: BiotecPredict
-                version: 0.1.0
+                version: 1.1.0
 
   /:
     get:
@@ -328,7 +328,7 @@ paths:
             application/json:
               example:
                 message: BiotecPredict API
-                version: 0.1.0
+                version: 1.1.0
                 docs: /docs
                 redoc: /redoc
 

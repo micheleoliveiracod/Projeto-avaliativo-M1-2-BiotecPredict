@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from backend.api.routes import batch, compliance, prediction
 from backend.db.database import init_db
 
-VERSION = "0.1.0"
+VERSION = "1.1.0"
 
 init_db()
 
